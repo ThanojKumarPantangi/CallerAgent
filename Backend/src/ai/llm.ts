@@ -6,7 +6,11 @@ export interface ChatMessage {
   content: string;
 }
 
-export async function generateChatReply(messages: ChatMessage[], maxTokens = 2048): Promise<string> {
+export async function generateChatReply(
+  messages: ChatMessage[],
+  maxTokens = 2048,
+  timeoutMs = 4000
+): Promise<string> {
   const cfg = await getRuntimeConfig();
 
   if (cfg.llmProvider === "gemini") {
@@ -46,12 +50,13 @@ export async function generateChatReply(messages: ChatMessage[], maxTokens = 204
               ...(includeThinkingConfig && thinkingConfig ? { thinkingConfig } : {}),
             },
           }),
-          signal: AbortSignal.timeout(4000),
+          signal: AbortSignal.timeout(timeoutMs),
         }
       );
 
     let res = await makeGeminiRequest(true);
     if (res.status === 400) {
+      console.warn("[ai] Gemini 400 with thinkingConfig, retrying without:", await res.text());
       res = await makeGeminiRequest(false);
     }
 
@@ -140,7 +145,8 @@ export async function summarizeCallTranscript(
         },
         { role: "user", content: formatted },
       ],
-      200
+      1024,
+      15000
     );
 
     const match = raw.match(/\{[\s\S]*\}/);

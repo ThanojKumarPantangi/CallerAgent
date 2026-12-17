@@ -253,6 +253,7 @@ webhooksRouter.post("/voice/speech", validateTwilioSignature, async (req: Reques
   });
 
   const t1 = Date.now();
+  const skipTtsForSpeed = lang.code === "en-IN" && llmMs > 2000;
   const [, clipResult] = await Promise.all([
     callSid
       ? Call.findOneAndUpdate(
@@ -264,17 +265,19 @@ webhooksRouter.post("/voice/speech", validateTwilioSignature, async (req: Reques
           }
         )
       : Promise.resolve(null),
-    createTtsClipUrl(baseUrl, reply, lang.code).catch((err) => {
-      console.error("[webhooks] TTS reply failed, falling back to Say:", err);
-      return null;
-    }),
+    skipTtsForSpeed
+      ? Promise.resolve(null)
+      : createTtsClipUrl(baseUrl, reply, lang.code).catch((err) => {
+          console.error("[webhooks] TTS reply failed, falling back to Say:", err);
+          return null;
+        }),
   ]);
   const ttsMs = Date.now() - t1;
 
   if (clipResult) {
     gather.play(clipResult);
   } else {
-    gather.say("I have noted your message. Is there anything else?");
+    gather.say(reply);
   }
 
   if (callSid) {
