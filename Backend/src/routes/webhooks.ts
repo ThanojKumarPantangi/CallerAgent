@@ -235,7 +235,6 @@ webhooksRouter.post("/voice/speech", validateTwilioSignature, async (req: Reques
   }
 
   transcript.push({ role: "agent", text: reply, timestamp: new Date() });
-  const { summary, urgency } = await summarizeCallTranscript(transcript);
 
   if (callSid) {
     await Call.findOneAndUpdate(
@@ -244,10 +243,15 @@ webhooksRouter.post("/voice/speech", validateTwilioSignature, async (req: Reques
         durationSeconds: elapsedSec,
         turnCount: nextTurnCount,
         transcript,
-        summary,
-        urgency,
       }
     );
+
+    // Summarize in the background so Twilio doesn't time out waiting for TwiML
+    void summarizeCallTranscript(transcript)
+      .then(({ summary, urgency }) =>
+        Call.findOneAndUpdate({ callSid }, { summary, urgency })
+      )
+      .catch((err) => console.error("[webhooks] Background summary failed:", err));
   }
 
   const gather = twiml.gather({
