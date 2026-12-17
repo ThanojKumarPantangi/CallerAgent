@@ -86,12 +86,13 @@ export async function synthesizeSpeechMulaw(text: string, lang: LanguageOption):
         "api-subscription-key": cfg.sarvamApiKey,
       },
       body: JSON.stringify({
-        inputs: [text],
+        inputs: [text.slice(0, 450)],
         target_language_code: lang.code,
         speech_sample_rate: 8000,
         enable_preprocessing: true,
         model: "bulbul:v3",
       }),
+      signal: AbortSignal.timeout(7000),
     });
     if (!res.ok) throw new Error(`Sarvam TTS error: ${res.status} ${await res.text()}`);
     const data = (await res.json()) as { audios?: string[] };

@@ -140,8 +140,11 @@ webhooksRouter.post("/voice/language", validateTwilioSignature, async (req: Requ
     const clipUrl = await createTtsClipUrl(baseUrl, greeting, lang.code);
     gather.play(clipUrl);
   } catch (err) {
-    console.error("[webhooks] TTS greeting failed, falling back to Say:", err);
-    gather.say(greeting);
+    console.error("[webhooks] TTS greeting failed, falling back to Twilio Google Say:", err);
+    gather.say(
+      { voice: `Google.${lang.code}-Standard-A` as never, language: lang.code as never },
+      greeting
+    );
   }
 
   twiml.say("We did not hear anything. Goodbye.");
@@ -201,7 +204,10 @@ webhooksRouter.post("/voice/speech", validateTwilioSignature, async (req: Reques
       const clipUrl = await createTtsClipUrl(baseUrl, lang.goodbyePhrase, lang.code);
       twiml.play(clipUrl);
     } catch {
-      twiml.say(lang.goodbyePhrase);
+      twiml.say(
+        { voice: `Google.${lang.code}-Standard-A` as never, language: lang.code as never },
+        lang.goodbyePhrase
+      );
     }
     twiml.hangup();
     res.type("text/xml").send(twiml.toString());
@@ -266,8 +272,11 @@ webhooksRouter.post("/voice/speech", validateTwilioSignature, async (req: Reques
     const clipUrl = await createTtsClipUrl(baseUrl, reply, lang.code);
     gather.play(clipUrl);
   } catch (err) {
-    console.error("[webhooks] TTS reply failed, falling back to Say:", err);
-    gather.say(reply);
+    console.error("[webhooks] TTS reply failed, falling back to Twilio Google Say:", err);
+    gather.say(
+      { voice: `Google.${lang.code}-Standard-A` as never, language: lang.code as never },
+      reply
+    );
   }
 
   res.type("text/xml").send(twiml.toString());
