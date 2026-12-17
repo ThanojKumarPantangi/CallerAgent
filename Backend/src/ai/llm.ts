@@ -6,7 +6,7 @@ export interface ChatMessage {
   content: string;
 }
 
-export async function generateChatReply(messages: ChatMessage[], maxTokens = 512): Promise<string> {
+export async function generateChatReply(messages: ChatMessage[], maxTokens = 2048): Promise<string> {
   const cfg = await getRuntimeConfig();
 
   if (cfg.llmProvider === "gemini") {
