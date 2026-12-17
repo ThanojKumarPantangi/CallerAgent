@@ -36,6 +36,7 @@ export async function generateChatReply(messages: ChatMessage[], maxTokens = 512
           generationConfig: {
             temperature: 0.4,
             maxOutputTokens: maxTokens,
+            thinkingConfig: { thinkingBudget: 0 },
           },
         }),
       }
