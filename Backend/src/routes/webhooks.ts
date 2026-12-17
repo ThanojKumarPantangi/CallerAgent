@@ -140,11 +140,8 @@ webhooksRouter.post("/voice/language", validateTwilioSignature, async (req: Requ
     const clipUrl = await createTtsClipUrl(baseUrl, greeting, lang.code);
     gather.play(clipUrl);
   } catch (err) {
-    console.error("[webhooks] TTS greeting failed, falling back to Twilio Google Say:", err);
-    gather.say(
-      { voice: `Google.${lang.code}-Standard-A` as never, language: lang.code as never },
-      greeting
-    );
+    console.error("[webhooks] TTS greeting failed, falling back to Say:", err);
+    gather.say("Hello, the owner is busy right now. Please leave your message.");
   }
 
   twiml.say("We did not hear anything. Goodbye.");
@@ -204,10 +201,7 @@ webhooksRouter.post("/voice/speech", validateTwilioSignature, async (req: Reques
       const clipUrl = await createTtsClipUrl(baseUrl, lang.goodbyePhrase, lang.code);
       twiml.play(clipUrl);
     } catch {
-      twiml.say(
-        { voice: `Google.${lang.code}-Standard-A` as never, language: lang.code as never },
-        lang.goodbyePhrase
-      );
+      twiml.say("Thank you for calling. Goodbye.");
     }
     twiml.hangup();
     res.type("text/xml").send(twiml.toString());
@@ -244,24 +238,6 @@ webhooksRouter.post("/voice/speech", validateTwilioSignature, async (req: Reques
 
   transcript.push({ role: "agent", text: reply, timestamp: new Date() });
 
-  if (callSid) {
-    await Call.findOneAndUpdate(
-      { callSid },
-      {
-        durationSeconds: elapsedSec,
-        turnCount: nextTurnCount,
-        transcript,
-      }
-    );
-
-    // Summarize in the background so Twilio doesn't time out waiting for TwiML
-    void summarizeCallTranscript(transcript)
-      .then(({ summary, urgency }) =>
-        Call.findOneAndUpdate({ callSid }, { summary, urgency })
-      )
-      .catch((err) => console.error("[webhooks] Background summary failed:", err));
-  }
-
   const gather = twiml.gather({
     input: ["speech"],
     language: lang.code as never,
@@ -271,14 +247,39 @@ webhooksRouter.post("/voice/speech", validateTwilioSignature, async (req: Reques
   });
 
   const t1 = Date.now();
-  try {
-    const clipUrl = await createTtsClipUrl(baseUrl, reply, lang.code);
-    gather.play(clipUrl);
-  } catch (err) {
-    console.error("[webhooks] TTS reply failed, falling back to Say:", err);
+  const [, clipResult] = await Promise.all([
+    callSid
+      ? Call.findOneAndUpdate(
+          { callSid },
+          {
+            durationSeconds: elapsedSec,
+            turnCount: nextTurnCount,
+            transcript,
+          }
+        )
+      : Promise.resolve(null),
+    createTtsClipUrl(baseUrl, reply, lang.code).catch((err) => {
+      console.error("[webhooks] TTS reply failed, falling back to Say:", err);
+      return null;
+    }),
+  ]);
+  const ttsMs = Date.now() - t1;
+
+  if (clipResult) {
+    gather.play(clipResult);
+  } else {
     gather.say("I have noted your message. Is there anything else?");
   }
-  const ttsMs = Date.now() - t1;
+
+  if (callSid) {
+    // Summarize in the background so Twilio doesn't time out waiting for TwiML
+    void summarizeCallTranscript(transcript)
+      .then(({ summary, urgency }) =>
+        Call.findOneAndUpdate({ callSid }, { summary, urgency })
+      )
+      .catch((err) => console.error("[webhooks] Background summary failed:", err));
+  }
+
   console.log(`[webhooks] /voice/speech sid=${callSid} llmMs=${llmMs} ttsMs=${ttsMs}`);
 
   res.type("text/xml").send(twiml.toString());
