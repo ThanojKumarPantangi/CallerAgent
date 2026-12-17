@@ -25,6 +25,12 @@ export async function generateChatReply(messages: ChatMessage[], maxTokens = 204
         parts: [{ text: m.content }],
       }));
 
+    const thinkingConfig = model.includes("gemini-3")
+      ? { thinkingLevel: "minimal" }
+      : model.includes("gemini-2.5")
+        ? { thinkingBudget: 0 }
+        : undefined;
+
     const makeGeminiRequest = async (includeThinkingConfig: boolean) =>
       fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.geminiApiKey)}`,
@@ -37,9 +43,10 @@ export async function generateChatReply(messages: ChatMessage[], maxTokens = 204
             generationConfig: {
               temperature: 0.4,
               maxOutputTokens: maxTokens,
-              ...(includeThinkingConfig ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+              ...(includeThinkingConfig && thinkingConfig ? { thinkingConfig } : {}),
             },
           }),
+          signal: AbortSignal.timeout(4000),
         }
       );
 

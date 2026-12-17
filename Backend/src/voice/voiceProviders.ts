@@ -92,7 +92,7 @@ export async function synthesizeSpeechMulaw(text: string, lang: LanguageOption):
         enable_preprocessing: true,
         model: "bulbul:v3",
       }),
-      signal: AbortSignal.timeout(7000),
+      signal: AbortSignal.timeout(3500),
     });
     if (!res.ok) throw new Error(`Sarvam TTS error: ${res.status} ${await res.text()}`);
     const data = (await res.json()) as { audios?: string[] };
