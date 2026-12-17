@@ -144,8 +144,7 @@ webhooksRouter.post("/voice/language", validateTwilioSignature, async (req: Requ
     gather.say("Hello, the owner is busy right now. Please leave your message.");
   }
 
-  twiml.say("We did not hear anything. Goodbye.");
-  twiml.hangup();
+  twiml.redirect({ method: "POST" }, `${baseUrl}/webhooks/voice/complete?callSid=${encodeURIComponent(callSid)}`);
 
   res.type("text/xml").send(twiml.toString());
 });
@@ -164,6 +163,12 @@ webhooksRouter.post("/voice/speech", validateTwilioSignature, async (req: Reques
   const twiml = new VoiceResponse();
 
   if (!speechResult) {
+    if (callSid) {
+      await Call.findOneAndUpdate(
+        { callSid, status: { $in: ["ringing", "language_selection", "active"] } },
+        { status: "completed", endedAt: new Date() }
+      );
+    }
     twiml.say("Goodbye.");
     twiml.hangup();
     res.type("text/xml").send(twiml.toString());
@@ -227,7 +232,7 @@ webhooksRouter.post("/voice/speech", validateTwilioSignature, async (req: Reques
     content: t.text,
   }));
 
-  let reply = lang.goodbyePhrase;
+  let reply = "I have noted that. Is there anything else you would like to add?";
   const t0 = Date.now();
   try {
     reply = (await generateChatReply([{ role: "system", content: systemPrompt }, ...history])) || reply;
@@ -282,6 +287,22 @@ webhooksRouter.post("/voice/speech", validateTwilioSignature, async (req: Reques
 
   console.log(`[webhooks] /voice/speech sid=${callSid} llmMs=${llmMs} ttsMs=${ttsMs}`);
 
+  twiml.redirect({ method: "POST" }, `${baseUrl}/webhooks/voice/complete?callSid=${encodeURIComponent(callSid)}`);
+
+  res.type("text/xml").send(twiml.toString());
+});
+
+webhooksRouter.post("/voice/complete", validateTwilioSignature, async (req: Request, res: Response) => {
+  const callSid = String(req.body?.CallSid ?? req.query?.callSid ?? "");
+  if (callSid) {
+    await Call.findOneAndUpdate(
+      { callSid, status: { $in: ["ringing", "language_selection", "active"] } },
+      { status: "completed", endedAt: new Date() }
+    );
+  }
+  const twiml = new VoiceResponse();
+  twiml.say("Thank you for calling. Goodbye.");
+  twiml.hangup();
   res.type("text/xml").send(twiml.toString());
 });
 

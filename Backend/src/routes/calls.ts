@@ -48,6 +48,18 @@ callsRouter.post("/test-call", async (req, res) => {
 
 callsRouter.get("/", async (req, res) => {
   const limit = Math.min(Number(req.query.limit ?? 20), 100);
+  const cfg = await getRuntimeConfig();
+  const staleBefore = new Date(Date.now() - (cfg.maxCallDurationSec + 60) * 1000);
+
+  // Auto-close stale active calls when caller hung up mid-Gather without a status callback
+  await Call.updateMany(
+    {
+      status: { $in: ["ringing", "language_selection", "active"] },
+      startedAt: { $lt: staleBefore },
+    },
+    { $set: { status: "completed", endedAt: new Date() } }
+  );
+
   const calls = await Call.find()
     .sort({ startedAt: -1 })
     .limit(limit)

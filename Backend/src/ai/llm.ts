@@ -25,22 +25,28 @@ export async function generateChatReply(messages: ChatMessage[], maxTokens = 512
         parts: [{ text: m.content }],
       }));
 
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.geminiApiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...(systemMsg ? { systemInstruction: { parts: [{ text: systemMsg }] } } : {}),
-          contents,
-          generationConfig: {
-            temperature: 0.4,
-            maxOutputTokens: maxTokens,
-            thinkingConfig: { thinkingBudget: 0 },
-          },
-        }),
-      }
-    );
+    const makeGeminiRequest = async (includeThinkingConfig: boolean) =>
+      fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.geminiApiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...(systemMsg ? { systemInstruction: { parts: [{ text: systemMsg }] } } : {}),
+            contents,
+            generationConfig: {
+              temperature: 0.4,
+              maxOutputTokens: maxTokens,
+              ...(includeThinkingConfig ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+            },
+          }),
+        }
+      );
+
+    let res = await makeGeminiRequest(true);
+    if (res.status === 400) {
+      res = await makeGeminiRequest(false);
+    }
 
     if (!res.ok) {
       throw new Error(`Gemini API error: ${res.status} ${await res.text()}`);
