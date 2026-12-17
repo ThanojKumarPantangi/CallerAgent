@@ -234,11 +234,13 @@ webhooksRouter.post("/voice/speech", validateTwilioSignature, async (req: Reques
   }));
 
   let reply = lang.goodbyePhrase;
+  const t0 = Date.now();
   try {
     reply = (await generateChatReply([{ role: "system", content: systemPrompt }, ...history])) || reply;
   } catch (err) {
     console.error("[webhooks] LLM reply failed:", err);
   }
+  const llmMs = Date.now() - t0;
 
   transcript.push({ role: "agent", text: reply, timestamp: new Date() });
 
@@ -268,16 +270,16 @@ webhooksRouter.post("/voice/speech", validateTwilioSignature, async (req: Reques
     method: "POST",
   });
 
+  const t1 = Date.now();
   try {
     const clipUrl = await createTtsClipUrl(baseUrl, reply, lang.code);
     gather.play(clipUrl);
   } catch (err) {
-    console.error("[webhooks] TTS reply failed, falling back to Twilio Google Say:", err);
-    gather.say(
-      { voice: `Google.${lang.code}-Standard-A` as never, language: lang.code as never },
-      reply
-    );
+    console.error("[webhooks] TTS reply failed, falling back to Say:", err);
+    gather.say("I have noted your message. Is there anything else?");
   }
+  const ttsMs = Date.now() - t1;
+  console.log(`[webhooks] /voice/speech sid=${callSid} llmMs=${llmMs} ttsMs=${ttsMs}`);
 
   res.type("text/xml").send(twiml.toString());
 });
