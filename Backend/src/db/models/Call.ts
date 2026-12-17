@@ -1,0 +1,72 @@
+import mongoose, { type Document, Schema } from "mongoose";
+import type { SupportedLanguageCode } from "../../config/languages.js";
+
+export interface TranscriptEntry {
+  role: "caller" | "agent";
+  text: string;
+  timestamp: Date;
+}
+
+export type CallStatus =
+  | "ringing"
+  | "language_selection"
+  | "active"
+  | "completed"
+  | "cutoff_timeout"
+  | "blocked";
+
+export type CallUrgency = "low" | "medium" | "high";
+
+export interface ICall extends Document {
+  callSid: string;
+  fromNumber: string;
+  toNumber: string;
+  language: SupportedLanguageCode;
+  status: CallStatus;
+  durationSeconds: number;
+  turnCount: number;
+  transcript: TranscriptEntry[];
+  summary: string;
+  urgency: CallUrgency;
+  recordingKey?: string;
+  startedAt: Date;
+  endedAt?: Date;
+}
+
+const TranscriptEntrySchema = new Schema<TranscriptEntry>(
+  {
+    role: { type: String, enum: ["caller", "agent"], required: true },
+    text: { type: String, required: true },
+    timestamp: { type: Date, default: Date.now },
+  },
+  { _id: false }
+);
+
+const CallSchema = new Schema<ICall>(
+  {
+    callSid: { type: String, required: true, unique: true, index: true },
+    fromNumber: { type: String, required: true, index: true },
+    toNumber: { type: String, required: true },
+    language: {
+      type: String,
+      enum: ["en-IN", "hi-IN", "te-IN", "ta-IN", "kn-IN", "ml-IN"],
+      default: "en-IN",
+    },
+    status: {
+      type: String,
+      enum: ["ringing", "language_selection", "active", "completed", "cutoff_timeout", "blocked"],
+      default: "ringing",
+    },
+    durationSeconds: { type: Number, default: 0 },
+    turnCount: { type: Number, default: 0 },
+    transcript: { type: [TranscriptEntrySchema], default: [] },
+    summary: { type: String, default: "" },
+    urgency: { type: String, enum: ["low", "medium", "high"], default: "low" },
+    recordingKey: { type: String, default: "" },
+    startedAt: { type: Date, default: Date.now },
+    endedAt: { type: Date },
+  },
+  { timestamps: true }
+);
+
+export const Call = mongoose.model<ICall>("Call", CallSchema);

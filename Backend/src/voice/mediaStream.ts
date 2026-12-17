@@ -1,0 +1,278 @@
+import type { Server as HttpServer } from "node:http";
+import twilio from "twilio";
+import { WebSocket, WebSocketServer } from "ws";
+import { generateChatReply, summarizeCallTranscript, type ChatMessage } from "../ai/llm.js";
+import { buildAgentSystemPrompt } from "../ai/prompts.js";
+import { getRuntimeConfig } from "../config/runtimeConfig.js";
+import { DEFAULT_LANGUAGE, getLanguageByCode, type LanguageOption } from "../config/languages.js";
+import { Call, type TranscriptEntry } from "../db/models/Call.js";
+import { Contact } from "../db/models/Contact.js";
+import { uploadCallRecording } from "../storage/b2Recorder.js";
+import { mulawToPcm } from "./audioConverter.js";
+import { DurationGuard } from "./durationGuard.js";
+import { synthesizeSpeechMulaw, transcribeAudio } from "./voiceProviders.js";
+
+interface TwilioStreamMessage {
+  event: "connected" | "start" | "media" | "stop";
+  streamSid?: string;
+  start?: {
+    streamSid: string;
+    callSid: string;
+    customParameters?: Record<string, string>;
+  };
+  media?: {
+    payload: string;
+  };
+}
+
+const SILENCE_RMS_THRESHOLD = 350;
+const SILENCE_HANGOVER_MS = 750;
+const MIN_SPEECH_BYTES = 1600; // ~200ms at 8kHz mu-law
+const MAX_UTTERANCE_BYTES = 8000 * 10; // 10s safety cap
+
+function computeMulawRms(mulawChunk: Buffer): number {
+  const pcm = mulawToPcm(mulawChunk);
+  if (pcm.length < 2) return 0;
+  let sumSq = 0;
+  const count = pcm.length / 2;
+  for (let i = 0; i < count; i++) {
+    const sample = pcm.readInt16LE(i * 2);
+    sumSq += sample * sample;
+  }
+  return Math.sqrt(sumSq / count);
+}
+
+function sendMulawAudioToTwilio(ws: WebSocket, streamSid: string, mulaw: Buffer): void {
+  if (ws.readyState !== WebSocket.OPEN || !streamSid || mulaw.length === 0) return;
+  const FRAME_SIZE = 160; // 20ms at 8kHz
+  for (let offset = 0; offset < mulaw.length; offset += FRAME_SIZE) {
+    const chunk = mulaw.subarray(offset, offset + FRAME_SIZE);
+    ws.send(
+      JSON.stringify({
+        event: "media",
+        streamSid,
+        media: { payload: chunk.toString("base64") },
+      })
+    );
+  }
+}
+
+export function attachMediaStreamServer(httpServer: HttpServer): WebSocketServer {
+  const wss = new WebSocketServer({ server: httpServer, path: "/ws/media-stream" });
+
+  wss.on("connection", (ws) => {
+    let streamSid = "";
+    let callSid = "";
+    let language: LanguageOption = DEFAULT_LANGUAGE;
+    let ownerName = "the owner";
+    let customInstructions = "";
+    let maxTurns = 10;
+    let callerName: string | undefined;
+    let callerNotes: string | undefined;
+    let wrappingUp = false;
+    let endedByCutoff = false;
+    let finalized = false;
+    let processingUtterance = false;
+
+    const startedAt = Date.now();
+    const transcript: TranscriptEntry[] = [];
+    const chatHistory: ChatMessage[] = [];
+    const recordingChunks: Buffer[] = [];
+    let recordingEnabled = false;
+    let turnCount = 0;
+
+    let speechChunks: Buffer[] = [];
+    let speechBytes = 0;
+    let lastVoiceAt = 0;
+    let hasSpeech = false;
+    let guard: DurationGuard | null = null;
+
+    const speak = async (text: string) => {
+      if (!text || ws.readyState !== WebSocket.OPEN) return;
+      transcript.push({ role: "agent", text, timestamp: new Date() });
+      chatHistory.push({ role: "assistant", content: text });
+      try {
+        const audio = await synthesizeSpeechMulaw(text, language);
+        sendMulawAudioToTwilio(ws, streamSid, audio);
+      } catch (err) {
+        console.error(`[ws] TTS failed for call=${callSid}:`, err);
+      }
+    };
+
+    const finalizeCall = async () => {
+      if (finalized) return;
+      finalized = true;
+      guard?.stop();
+
+      if (!callSid) return;
+      const durationSeconds = Math.round((Date.now() - startedAt) / 1000);
+      const { summary, urgency } = await summarizeCallTranscript(transcript);
+
+      let recordingKey = "";
+      if (recordingEnabled && recordingChunks.length > 0) {
+        try {
+          const cfg = await getRuntimeConfig();
+          recordingKey = (await uploadCallRecording(callSid, recordingChunks, cfg)) ?? "";
+        } catch (err) {
+          console.error(`[ws] Failed to upload recording for ${callSid}:`, err);
+        }
+      }
+
+      await Call.findOneAndUpdate(
+        { callSid },
+        {
+          status: endedByCutoff ? "cutoff_timeout" : "completed",
+          durationSeconds,
+          turnCount,
+          transcript,
+          summary,
+          urgency,
+          ...(recordingKey ? { recordingKey } : {}),
+          endedAt: new Date(),
+        }
+      );
+      console.log(`[ws] Call finalized sid=${callSid} duration=${durationSeconds}s urgency=${urgency}`);
+    };
+
+    const hangupViaTwilio = async () => {
+      const cfg = await getRuntimeConfig();
+      if (callSid && cfg.twilioAccountSid && cfg.twilioAuthToken) {
+        try {
+          const client = twilio(cfg.twilioAccountSid, cfg.twilioAuthToken);
+          await client.calls(callSid).update({ status: "completed" });
+        } catch (err) {
+          console.error(`[ws] Twilio hangup failed for ${callSid}:`, err);
+        }
+      }
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.close();
+      }
+    };
+
+    const processSpeechBuffer = async () => {
+      if (processingUtterance || !hasSpeech || speechBytes < MIN_SPEECH_BYTES) return;
+      processingUtterance = true;
+
+      const audioBuffer = Buffer.concat(speechChunks);
+      speechChunks = [];
+      speechBytes = 0;
+      hasSpeech = false;
+
+      try {
+        const userText = await transcribeAudio(audioBuffer, language);
+        if (!userText) return;
+
+        turnCount += 1;
+        transcript.push({ role: "caller", text: userText, timestamp: new Date() });
+        chatHistory.push({ role: "user", content: userText });
+
+        if (turnCount >= maxTurns) {
+          await speak(language.goodbyePhrase);
+          endedByCutoff = true;
+          setTimeout(() => void hangupViaTwilio(), 2500);
+          return;
+        }
+
+        const systemPrompt = buildAgentSystemPrompt({
+          ownerName,
+          language,
+          callerName,
+          callerNotes,
+          customInstructions,
+          wrappingUp,
+        });
+
+        const reply = await generateChatReply([
+          { role: "system", content: systemPrompt },
+          ...chatHistory.slice(-10),
+        ]);
+
+        if (reply) {
+          await speak(reply);
+        }
+      } catch (err) {
+        console.error(`[ws] Error handling caller speech (${callSid}):`, err);
+      } finally {
+        processingUtterance = false;
+      }
+    };
+
+    ws.on("message", async (raw) => {
+      let msg: TwilioStreamMessage;
+      try {
+        msg = JSON.parse(raw.toString()) as TwilioStreamMessage;
+      } catch {
+        return;
+      }
+
+      if (msg.event === "start" && msg.start) {
+        streamSid = msg.start.streamSid;
+        callSid = msg.start.customParameters?.callSid ?? msg.start.callSid ?? "";
+        language = getLanguageByCode(msg.start.customParameters?.lang);
+
+        const cfg = await getRuntimeConfig();
+        ownerName = cfg.ownerName;
+        customInstructions = cfg.customInstructions;
+        maxTurns = cfg.maxTurns;
+        recordingEnabled = cfg.recordingEnabled;
+
+        if (callSid) {
+          const callDoc = await Call.findOne({ callSid }).lean();
+          if (callDoc?.fromNumber) {
+            const contact = await Contact.findOne({ phoneNumber: callDoc.fromNumber }).lean();
+            callerName = contact?.name;
+            callerNotes = contact?.notes;
+          }
+        }
+
+        guard = new DurationGuard({
+          maxDurationSec: cfg.maxCallDurationSec,
+          wrapUpWarningSec: cfg.wrapUpWarningSec,
+          onWrapUpWarning: async () => {
+            wrappingUp = true;
+            await speak(language.wrapUpPhrase);
+          },
+          onHardCutoff: async () => {
+            endedByCutoff = true;
+            await speak(language.goodbyePhrase);
+            setTimeout(() => void hangupViaTwilio(), 2500);
+          },
+        });
+        guard.start();
+
+        await speak(language.greetingTemplate(ownerName));
+      } else if (msg.event === "media" && msg.media?.payload) {
+        const chunk = Buffer.from(msg.media.payload, "base64");
+        if (recordingEnabled) {
+          recordingChunks.push(chunk);
+        }
+        const rms = computeMulawRms(chunk);
+
+        if (rms > SILENCE_RMS_THRESHOLD) {
+          hasSpeech = true;
+          lastVoiceAt = Date.now();
+          speechChunks.push(chunk);
+          speechBytes += chunk.length;
+
+          if (speechBytes >= MAX_UTTERANCE_BYTES) {
+            void processSpeechBuffer();
+          }
+        } else if (hasSpeech) {
+          speechChunks.push(chunk);
+          speechBytes += chunk.length;
+          if (Date.now() - lastVoiceAt >= SILENCE_HANGOVER_MS) {
+            void processSpeechBuffer();
+          }
+        }
+      } else if (msg.event === "stop") {
+        await finalizeCall();
+      }
+    });
+
+    ws.on("close", () => {
+      void finalizeCall();
+    });
+  });
+
+  return wss;
+}

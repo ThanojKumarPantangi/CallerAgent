@@ -1,0 +1,150 @@
+import { getRuntimeConfig } from "../config/runtimeConfig.js";
+import type { CallUrgency, TranscriptEntry } from "../db/models/Call.js";
+
+export interface ChatMessage {
+  role: "system" | "user" | "assistant";
+  content: string;
+}
+
+export async function generateChatReply(messages: ChatMessage[], maxTokens = 180): Promise<string> {
+  const cfg = await getRuntimeConfig();
+
+  if (cfg.llmProvider === "gemini") {
+    if (!cfg.geminiApiKey) {
+      throw new Error("GEMINI_API_KEY is not configured");
+    }
+    const model =
+      cfg.llmModel && cfg.llmModel !== "gpt-4o-mini" && cfg.llmModel !== "gemini-2.5-flash"
+        ? cfg.llmModel
+        : "gemini-3.5-flash-lite";
+    const systemMsg = messages.find((m) => m.role === "system")?.content ?? "";
+    const contents = messages
+      .filter((m) => m.role !== "system")
+      .map((m) => ({
+        role: m.role === "assistant" ? "model" : "user",
+        parts: [{ text: m.content }],
+      }));
+
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.geminiApiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(systemMsg ? { systemInstruction: { parts: [{ text: systemMsg }] } } : {}),
+          contents,
+          generationConfig: {
+            temperature: 0.4,
+            maxOutputTokens: maxTokens,
+          },
+        }),
+      }
+    );
+
+    if (!res.ok) {
+      throw new Error(`Gemini API error: ${res.status} ${await res.text()}`);
+    }
+    const data = (await res.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    };
+    return data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? "";
+  }
+
+  if (cfg.llmProvider === "anthropic") {
+    if (!cfg.anthropicApiKey) {
+      throw new Error("ANTHROPIC_API_KEY is not configured");
+    }
+    const systemMsg = messages.find((m) => m.role === "system")?.content ?? "";
+    const nonSystem = messages.filter((m) => m.role !== "system");
+
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": cfg.anthropicApiKey,
+        "anthropic-version": "2023-06-01",
+      },
+      body: JSON.stringify({
+        model: cfg.llmModel,
+        max_tokens: maxTokens,
+        system: systemMsg,
+        messages: nonSystem,
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error(`Anthropic API error: ${res.status} ${await res.text()}`);
+    }
+    const data = (await res.json()) as { content?: Array<{ text?: string }> };
+    return data.content?.[0]?.text?.trim() ?? "";
+  }
+
+  // Default: OpenAI
+  if (!cfg.openAiApiKey) {
+    throw new Error("OPENAI_API_KEY is not configured");
+  }
+
+  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${cfg.openAiApiKey}`,
+    },
+    body: JSON.stringify({
+      model: cfg.llmModel,
+      messages,
+      temperature: 0.4,
+      max_tokens: maxTokens,
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`OpenAI API error: ${res.status} ${await res.text()}`);
+  }
+  const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+  return data.choices?.[0]?.message?.content?.trim() ?? "";
+}
+
+export async function summarizeCallTranscript(
+  transcript: TranscriptEntry[]
+): Promise<{ summary: string; urgency: CallUrgency }> {
+  if (transcript.length === 0) {
+    return { summary: "Caller hung up without leaving a message.", urgency: "low" };
+  }
+
+  const formatted = transcript
+    .map((t) => `${t.role === "caller" ? "Caller" : "Assistant"}: ${t.text}`)
+    .join("\n");
+
+  try {
+    const raw = await generateChatReply(
+      [
+        {
+          role: "system",
+          content:
+            'Summarize this phone call in English in 1-2 sentences and classify urgency ("low", "medium", or "high"). Respond strictly as JSON: {"summary":"...","urgency":"low"}',
+        },
+        { role: "user", content: formatted },
+      ],
+      200
+    );
+
+    const match = raw.match(/\{[\s\S]*\}/);
+    if (match) {
+      const parsed = JSON.parse(match[0]) as { summary?: string; urgency?: string };
+      const urgency: CallUrgency =
+        parsed.urgency === "high" || parsed.urgency === "medium" ? parsed.urgency : "low";
+      return {
+        summary: parsed.summary || "Call completed.",
+        urgency,
+      };
+    }
+  } catch (err) {
+    console.error("[ai] Failed to summarize transcript:", err);
+  }
+
+  return {
+    summary: `Call with ${transcript.length} messages recorded.`,
+    urgency: "low",
+  };
+}

@@ -1,0 +1,29 @@
+# Multi-stage build for Node.js + Express backend
+FROM node:22-alpine AS builder
+
+WORKDIR /app
+
+COPY Backend/package.json Backend/package-lock.json* ./
+RUN npm install
+
+COPY Backend/ .
+RUN npm run build && npm prune --omit=dev
+
+FROM node:22-alpine AS production
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+
+RUN addgroup --system --gid 1001 nodejs && \
+    adduser --system --uid 1001 appuser
+
+COPY --from=builder /app/package.json ./
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/dist ./dist
+
+USER appuser
+
+EXPOSE 8000
+
+CMD ["node", "dist/server.js"]
