@@ -35,6 +35,7 @@ async function createTtsClipUrl(
 webhooksRouter.get("/voice/audio/:id.wav", (req: Request, res: Response) => {
   const id = String(req.params.id ?? "");
   const wav = audioClipCache.get(id);
+  console.log(`[webhooks] GET /voice/audio/${id}.wav -> ${wav ? `${wav.length}B` : "MISS"}`);
   if (!wav) {
     res.status(404).send("Not found");
     return;
