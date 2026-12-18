@@ -3,6 +3,7 @@ import type { SupportedLanguageCode } from "../../config/languages.js";
 import type {
   AlertChannel,
   LlmProvider,
+  StorageProvider,
   TelephonyProvider,
   VoiceProvider,
 } from "./Settings.js";
@@ -32,6 +33,7 @@ export interface ICall extends Document {
   isSpam: boolean;
   resolved: boolean;
   recordingEnabled?: boolean;
+  storageProvider?: StorageProvider;
   recordingKey?: string;
   telephonyProvider?: TelephonyProvider;
   webhookUrl?: string;
@@ -78,6 +80,7 @@ const CallSchema = new Schema<ICall>(
     isSpam: { type: Boolean, default: false },
     resolved: { type: Boolean, default: false },
     recordingEnabled: { type: Boolean },
+    storageProvider: { type: String, enum: ["b2", "r2", "s3", "custom_s3"] },
     recordingKey: { type: String, default: "" },
     telephonyProvider: { type: String, enum: ["twilio", "plivo", "exotel", "vobiz"] },
     webhookUrl: { type: String, default: "" },
