@@ -64,9 +64,17 @@ export async function generateChatReply(
       throw new Error(`Gemini API error: ${res.status} ${await res.text()}`);
     }
     const data = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+      }>;
     };
-    return data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? "";
+    const parts = data.candidates?.[0]?.content?.parts ?? [];
+    const text = parts
+      .filter((p) => !p.thought && typeof p.text === "string")
+      .map((p) => p.text)
+      .join("")
+      .trim();
+    return text || (parts[0]?.text?.trim() ?? "");
   }
 
   if (cfg.llmProvider === "anthropic") {
@@ -130,6 +138,9 @@ export async function summarizeCallTranscript(
   transcript: TranscriptEntry[],
   cfg: RuntimeConfig
 ): Promise<{ summary: string; urgency: CallUrgency; isSpam: boolean }> {
+  if (!cfg.callSummaryEnabled) {
+    return { summary: "", urgency: "low", isSpam: false };
+  }
   if (transcript.length === 0) {
     return { summary: "Caller hung up without leaving a message.", urgency: "low", isSpam: false };
   }
