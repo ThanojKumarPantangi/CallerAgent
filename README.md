@@ -105,12 +105,9 @@ sequenceDiagram
 CallerAgent/
 ├── Backend/
 │   ├── src/
-│   │   ├── ai/
-│   │   │   ├── conversationCore.ts      # Shared call init, language menu & HTTPS turn helpers
-│   │   │   ├── llm.ts                   # Gemini, OpenAI & Anthropic clients + call summarizer
-│   │   │   └── prompts.ts               # System prompt builder (language, calendar, instructions)
 │   │   ├── calendar/
-│   │   │   └── googleCalendar.ts        # Private iCal (.ics) busy-status checker
+│   │   │   └── google/
+│   │   │       └── googleCalendar.ts    # Private iCal (.ics) busy-status checker
 │   │   ├── config/
 │   │   │   ├── env.ts                   # Zod-validated environment variables
 │   │   │   ├── languages.ts             # 6 Indian languages (en-IN, hi-IN, te-IN, ta-IN, kn-IN, ml-IN)
@@ -118,31 +115,75 @@ CallerAgent/
 │   │   ├── db/
 │   │   │   ├── connection.ts            # MongoDB / Mongoose connection
 │   │   │   └── models/
-│   │   │       ├── Call.ts              # Call logs, transcripts, urgency, spam & B2 recordingKey
+│   │   │       ├── Call.ts              # Call logs, transcripts, urgency, spam & recordingKey
 │   │   │       ├── Contact.ts           # VIP, Known & Blocklist contacts
 │   │   │       └── Settings.ts          # Encrypted provider keys & agent limits
+│   │   ├── llms/
+│   │   │   ├── anthropic/
+│   │   │   │   └── anthropicLlm.ts      # Anthropic Claude client
+│   │   │   ├── gemini/
+│   │   │   │   └── geminiLlm.ts         # Google Gemini client
+│   │   │   ├── openai/
+│   │   │   │   └── openaiLlm.ts         # OpenAI client
+│   │   │   ├── index.ts                 # LLM router & call transcript summarizer
+│   │   │   ├── prompts.ts               # System prompt builder (language, calendar, instructions)
+│   │   │   └── types.ts                 # Shared ChatMessage types
 │   │   ├── middleware/
 │   │   │   ├── auth.ts                  # Clerk JWT verification
 │   │   │   └── twilioSignature.ts       # X-Twilio-Signature webhook validator
 │   │   ├── notifications/
-│   │   │   └── notifier.ts              # Telegram Bot & Resend Email alerts
+│   │   │   ├── email/
+│   │   │   │   └── resendNotifier.ts    # Resend email alerts
+│   │   │   ├── telegram/
+│   │   │   │   └── telegramNotifier.ts  # Telegram Bot alerts
+│   │   │   └── index.ts                 # Alert channel dispatcher (all / telegram / email / off)
 │   │   ├── routes/
 │   │   │   ├── calls.ts                 # /api/v1/calls (list, detail, resolve, block, test-call, recording)
 │   │   │   ├── contacts.ts              # /api/v1/contacts (CRUD)
-│   │   │   ├── exotelWebhooks.ts        # Exotel Voicebot WebSocket handler
 │   │   │   ├── health.ts                # /api/v1/health
-│   │   │   ├── plivoVobizWebhooks.ts    # Plivo & Vobiz XML/JSON webhook handlers
-│   │   │   ├── settings.ts              # /api/v1/settings (read masked, update encrypted)
-│   │   │   └── webhooks.ts              # Twilio /webhooks/voice/incoming & /language (<Connect><Stream>)
+│   │   │   └── settings.ts              # /api/v1/settings (read masked, update encrypted)
 │   │   ├── storage/
-│   │   │   └── b2Recorder.ts            # Backblaze B2 S3 WAV upload & presigned URLs
+│   │   │   ├── aws/
+│   │   │   │   └── awsS3Config.ts       # AWS S3 bucket config
+│   │   │   ├── b2/
+│   │   │   │   └── b2Config.ts          # Backblaze B2 bucket config
+│   │   │   ├── custom/
+│   │   │   │   └── customS3Config.ts    # Custom S3 (MinIO / Supabase / Spaces) config
+│   │   │   ├── r2/
+│   │   │   │   └── r2Config.ts          # Cloudflare R2 bucket config
+│   │   │   ├── index.ts                 # Cloud WAV upload, presigned playback URL & delete
+│   │   │   └── s3Client.ts              # Shared @aws-sdk/client-s3 client factory
+│   │   ├── streams/
+│   │   │   ├── exotel/
+│   │   │   │   └── exotelStream.ts      # Exotel /ws/exotel-stream WS server
+│   │   │   ├── plivo/
+│   │   │   │   └── plivoStream.ts       # Plivo & Vobiz /ws/plivo-stream WS server
+│   │   │   ├── shared/
+│   │   │   │   ├── audioConverter.ts    # mu-law <-> PCM <-> WAV converters
+│   │   │   │   └── durationGuard.ts     # Wrap-up warning & hard call cutoff timers
+│   │   │   └── twilio/
+│   │   │       └── twilioStream.ts      # Twilio /ws/media-stream WS server
 │   │   ├── utils/
 │   │   │   └── crypto.ts                # AES-256-GCM encrypt/decrypt helpers
 │   │   ├── voice/
-│   │   │   ├── audioConverter.ts        # mu-law <-> PCM <-> WAV converters
-│   │   │   ├── durationGuard.ts         # Wrap-up warning & hard call cutoff timers
-│   │   │   ├── mediaStream.ts           # Twilio /ws/media-stream WS server (VAD + STT/LLM/TTS)
-│   │   │   └── voiceProviders.ts        # Sarvam AI, Google Cloud Speech, Deepgram & ElevenLabs
+│   │   │   ├── deepgramElevenlabs/
+│   │   │   │   └── deepgramElevenlabsVoice.ts
+│   │   │   ├── google/
+│   │   │   │   └── googleVoice.ts
+│   │   │   ├── sarvam/
+│   │   │   │   └── sarvamVoice.ts
+│   │   │   └── index.ts                 # Unified STT & TTS router
+│   │   ├── webhooks/
+│   │   │   ├── exotel/
+│   │   │   │   └── exotelWebhooks.ts    # Exotel HTTP webhooks
+│   │   │   ├── plivo/
+│   │   │   │   └── plivoWebhooks.ts     # Plivo XML webhook router & shared XML builder
+│   │   │   ├── shared/
+│   │   │   │   └── callSession.ts       # Shared call init, language menu & provider snapshot
+│   │   │   ├── twilio/
+│   │   │   │   └── twilioWebhooks.ts    # Twilio /webhooks/voice/incoming & /language
+│   │   │   └── vobiz/
+│   │   │       └── vobizWebhooks.ts     # Vobiz XML webhook router
 │   │   ├── app.ts                       # Express app, Helmet, CORS & rate limiting
 │   │   └── server.ts                    # HTTP + WebSocket upgrade server (:8000)
 │   ├── .env.example
@@ -162,6 +203,7 @@ CallerAgent/
 │   │   │       ├── badge.jsx
 │   │   │       ├── button.jsx
 │   │   │       ├── card.jsx
+│   │   │       ├── confirm-dialog.jsx
 │   │   │       ├── input.jsx
 │   │   │       └── table.jsx
 │   │   ├── lib/
@@ -207,8 +249,8 @@ CallerAgent/
 - **Telephony:** Twilio, Plivo, Exotel (India `+91`), Vobiz
 - **AI / LLM:** Google Gemini (`gemini-3.5-flash-lite`), OpenAI (`gpt-4o-mini`, `gpt-4o`), Anthropic (`claude-sonnet-4-20250514`)
 - **Voice (STT & TTS):** Sarvam AI (`saaras:v3` + `bulbul:v3`), Google Cloud Speech, Deepgram (`nova-2`) + ElevenLabs (`eleven_flash_v2_5`)
-- **Recording:** Backblaze B2 (S3-compatible private bucket with presigned playback URLs)
-- **Alerts:** Telegram Bot (`sendMessage`) and Email via Resend
+- **Recording:** Backblaze B2, Cloudflare R2, AWS S3, or Custom S3-Compatible (Supabase / MinIO / Spaces) with presigned playback URLs
+- **Alerts:** Telegram Bot (`sendMessage`) and Email via Resend (selectable: All, Telegram only, Email only, or Off)
 - **Calendar:** Google Calendar private `.ics` URL
 
 ---
@@ -218,11 +260,11 @@ CallerAgent/
 The React + Vite + Tailwind CSS v4 frontend features a dark-first console (`#090A0F` canvas, `#11131A` surfaces, Teal `#14B8A6` accents) with light-mode toggle and mobile drawer navigation:
 
 - **Landing Page (`/`):** Product overview, 6-language keypad showcase, and 3-step call flow.
-- **Dashboard (`/admin`):** Live metrics for total calls, AI-answered calls, high-urgency calls, blocked spam, and recent call activity.
-- **Call History (`/admin/calls`):** Place an outbound **Test AI Call**, filter by status (`All`, `Unresolved`, `High urgency`, `Spam`) or language, mark calls resolved, block callers, play Backblaze B2 audio recordings, and inspect full turn-by-turn transcripts in a master-detail view.
-- **Contacts (`/admin/contacts`):** Manage `VIP`, `Known`, and `Blocklist` callers with country-code support.
-- **Settings (`/admin/settings`):** Section-navigable form for identity, call duration/turn limits, provider credentials (with masked secret indicators), recording, alerts, calendar, and custom instructions.
-- **Setup Guide (`/admin/guide`):** Step-by-step interactive guide with provider tabs and one-click copyable webhook URLs and GSM codes.
+- **Dashboard (`/app`):** Live metrics for total calls, AI-answered calls, high-urgency calls, blocked spam, and recent call activity.
+- **Call History (`/app/calls`):** Place an outbound **Test AI Call**, filter by status (`All`, `Unresolved`, `High urgency`, `Spam`) or language, mark calls resolved, block callers, play cloud audio recordings, and inspect full turn-by-turn transcripts + pipeline details.
+- **Contacts (`/app/contacts`):** Manage `VIP`, `Known`, and `Blocklist` callers with country-code support.
+- **Settings (`/app/settings`):** Section-navigable form for identity, call duration/turn limits, provider credentials (with active/configured selectors & masked secret indicators), recording, alerts, calendar, and custom instructions.
+- **Setup Guide (`/app/guide`):** Step-by-step interactive guide with provider tabs and one-click copyable webhook URLs and GSM codes.
 
 ---
 
@@ -244,8 +286,9 @@ The React + Vite + Tailwind CSS v4 frontend features a dark-first console (`#090
 - `POST /webhooks/voice/incoming` — Twilio inbound call & DTMF menu
 - `POST /webhooks/voice/language` — Twilio language selection & `<Connect><Stream>` handoff
 - `WS /ws/media-stream` — Twilio bidirectional 8kHz mu-law WebSocket stream
-- `POST /webhooks/plivo/incoming` — Plivo inbound & speech turns
-- `POST /webhooks/vobiz/incoming` — Vobiz inbound & speech turns
+- `POST /webhooks/plivo/incoming` — Plivo inbound & `<Stream>` handoff
+- `POST /webhooks/vobiz/incoming` — Vobiz inbound & `<Stream>` handoff
+- `WS /ws/plivo-stream` — Plivo & Vobiz bidirectional 8kHz mu-law WebSocket stream
 - `WS /ws/exotel-stream` — Exotel Voicebot bidirectional WebSocket stream
 
 ---
