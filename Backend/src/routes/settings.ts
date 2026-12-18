@@ -31,14 +31,17 @@ const updateSettingsSchema = z.object({
 
   llmProvider: z.enum(["openai", "anthropic", "gemini"]).optional(),
   llmModel: z.string().min(1).max(100).optional(),
+  callSummaryEnabled: z.boolean().optional(),
   voiceProvider: z.enum(["sarvam", "google", "deepgram_elevenlabs"]).optional(),
   elevenLabsVoiceId: z.string().max(100).optional(),
 
   recordingEnabled: z.boolean().optional(),
+  storageProvider: z.enum(["b2"]).optional(),
   b2Endpoint: z.string().url().or(z.literal("")).optional(),
   b2Region: z.string().max(50).optional(),
   b2Bucket: z.string().max(100).optional(),
 
+  alertChannel: z.enum(["all", "telegram", "email", "off"]).optional(),
   telegramChatId: z.string().max(64).optional(),
   notifyEmail: z.string().email().or(z.literal("")).optional(),
   autoBlockSpam: z.boolean().optional(),

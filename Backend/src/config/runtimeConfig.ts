@@ -2,7 +2,9 @@ import { Call } from "../db/models/Call.js";
 import {
   getOrCreateSettings,
   Settings,
+  type AlertChannel,
   type LlmProvider,
+  type StorageProvider,
   type TelephonyProvider,
   type VoiceProvider,
 } from "../db/models/Settings.js";
@@ -43,6 +45,7 @@ export interface RuntimeConfig {
 
   llmProvider: LlmProvider;
   llmModel: string;
+  callSummaryEnabled: boolean;
   openAiApiKey: string;
   anthropicApiKey: string;
   geminiApiKey: string;
@@ -55,12 +58,14 @@ export interface RuntimeConfig {
   elevenLabsVoiceId: string;
 
   recordingEnabled: boolean;
+  storageProvider: StorageProvider;
   b2Endpoint: string;
   b2Region: string;
   b2Bucket: string;
   b2KeyId: string;
   b2ApplicationKey: string;
 
+  alertChannel: AlertChannel;
   telegramBotToken: string;
   telegramChatId: string;
   notifyEmail: string;
@@ -144,6 +149,7 @@ export async function getRuntimeConfig(userId: string): Promise<RuntimeConfig> {
 
     llmProvider: db.llmProvider || "openai",
     llmModel: db.llmModel || "gpt-4o-mini",
+    callSummaryEnabled: db.callSummaryEnabled ?? true,
     openAiApiKey: decryptSecret(db.openAiApiKey),
     anthropicApiKey: decryptSecret(db.anthropicApiKey),
     geminiApiKey: decryptSecret(db.geminiApiKey),
@@ -153,15 +159,17 @@ export async function getRuntimeConfig(userId: string): Promise<RuntimeConfig> {
     googleSpeechApiKey: decryptSecret(db.googleSpeechApiKey),
     deepgramApiKey: decryptSecret(db.deepgramApiKey),
     elevenLabsApiKey: decryptSecret(db.elevenLabsApiKey),
-    elevenLabsVoiceId: db.elevenLabsVoiceId || "21m00Tcm4TlvDq8ikWAM",
+    elevenLabsVoiceId: db.elevenLabsVoiceId || "",
 
     recordingEnabled: db.recordingEnabled ?? false,
+    storageProvider: db.storageProvider || "b2",
     b2Endpoint: db.b2Endpoint ?? "",
     b2Region: db.b2Region || "us-west-004",
     b2Bucket: db.b2Bucket ?? "",
     b2KeyId: decryptSecret(db.b2KeyId),
     b2ApplicationKey: decryptSecret(db.b2ApplicationKey),
 
+    alertChannel: db.alertChannel || "off",
     telegramBotToken: decryptSecret(db.telegramBotToken),
     telegramChatId: db.telegramChatId ?? "",
     notifyEmail: db.notifyEmail ?? "",
@@ -252,12 +260,15 @@ export async function getSanitizedDashboardSettings(userId: string) {
     vobizApiUrl: cfg.vobizApiUrl,
     llmProvider: cfg.llmProvider,
     llmModel: cfg.llmModel,
+    callSummaryEnabled: cfg.callSummaryEnabled,
     voiceProvider: cfg.voiceProvider,
     elevenLabsVoiceId: cfg.elevenLabsVoiceId,
     recordingEnabled: cfg.recordingEnabled,
+    storageProvider: cfg.storageProvider,
     b2Endpoint: cfg.b2Endpoint,
     b2Region: cfg.b2Region,
     b2Bucket: cfg.b2Bucket,
+    alertChannel: cfg.alertChannel,
     telegramChatId: cfg.telegramChatId,
     notifyEmail: cfg.notifyEmail,
     autoBlockSpam: cfg.autoBlockSpam,
