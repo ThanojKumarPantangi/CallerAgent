@@ -196,60 +196,93 @@ export default function ContactsPage() {
             <div className="flex items-center justify-center py-16">
               <div className="h-6 w-6 animate-spin rounded-full border-2 border-teal-500 border-t-transparent" />
             </div>
+          ) : !contacts || contacts.length === 0 ? (
+            <div className="py-12 px-4 text-center text-sm text-zinc-500 dark:text-zinc-400">
+              No contacts added yet. Click &ldquo;Add contact&rdquo; to mark VIPs or block repeat
+              callers.
+            </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Phone</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Notes</TableHead>
-                  <TableHead>Added</TableHead>
-                  <TableHead className="w-16 text-right"></TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {contacts?.map((contact) => (
-                  <TableRow key={contact._id}>
-                    <TableCell className="font-medium">{contact.name}</TableCell>
-                    <TableCell className="font-mono text-xs">
-                      {formatPhone(contact.phoneNumber)}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={typeVariant[contact.type]}>{contact.type}</Badge>
-                    </TableCell>
-                    <TableCell className="text-zinc-500 dark:text-zinc-400">
-                      {contact.notes || "--"}
-                    </TableCell>
-                    <TableCell className="text-xs text-zinc-500 dark:text-zinc-400">
-                      {formatDate(contact.createdAt)}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => deleteContact.mutate(contact.phoneNumber)}
-                        title="Delete contact"
-                        aria-label={`Delete ${contact.name}`}
-                      >
-                        <Trash2 className="h-4 w-4 text-rose-500" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-                {(!contacts || contacts.length === 0) && (
-                  <TableRow>
-                    <TableCell
-                      colSpan={6}
-                      className="py-12 text-center text-sm text-zinc-500 dark:text-zinc-400"
+            <>
+              {/* Mobile Card List (< md) */}
+              <div className="divide-y divide-zinc-200 dark:divide-white/[0.06] md:hidden">
+                {contacts.map((contact) => (
+                  <div key={contact._id} className="p-4 flex items-start justify-between gap-3">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold text-zinc-900 dark:text-[#F4F5F7]">
+                          {contact.name}
+                        </span>
+                        <Badge variant={typeVariant[contact.type]}>{contact.type}</Badge>
+                      </div>
+                      <p className="font-mono text-xs text-zinc-600 dark:text-zinc-300">
+                        {formatPhone(contact.phoneNumber)}
+                      </p>
+                      {contact.notes && (
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400">{contact.notes}</p>
+                      )}
+                      <p className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                        Added {formatDate(contact.createdAt)}
+                      </p>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => deleteContact.mutate(contact.phoneNumber)}
+                      title="Delete contact"
+                      aria-label={`Delete ${contact.name}`}
                     >
-                      No contacts added yet. Click &ldquo;Add contact&rdquo; to mark VIPs or block
-                      repeat callers.
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
+                      <Trash2 className="h-4 w-4 text-rose-500" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table (md+) */}
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Phone</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Notes</TableHead>
+                      <TableHead>Added</TableHead>
+                      <TableHead className="w-16 text-right"></TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {contacts.map((contact) => (
+                      <TableRow key={contact._id}>
+                        <TableCell className="font-medium">{contact.name}</TableCell>
+                        <TableCell className="font-mono text-xs">
+                          {formatPhone(contact.phoneNumber)}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={typeVariant[contact.type]}>{contact.type}</Badge>
+                        </TableCell>
+                        <TableCell className="text-zinc-500 dark:text-zinc-400">
+                          {contact.notes || "--"}
+                        </TableCell>
+                        <TableCell className="text-xs text-zinc-500 dark:text-zinc-400">
+                          {formatDate(contact.createdAt)}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => deleteContact.mutate(contact.phoneNumber)}
+                            title="Delete contact"
+                            aria-label={`Delete ${contact.name}`}
+                          >
+                            <Trash2 className="h-4 w-4 text-rose-500" />
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>

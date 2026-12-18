@@ -23,39 +23,44 @@ const navItems = [
   { href: "/admin/guide", label: "Setup Guide", icon: BookOpen },
 ];
 
-function SidebarContent({ onNavigate }) {
+function SidebarContent({ onNavigate, onClose }) {
   const { pathname } = useLocation();
   const { theme, toggleTheme } = useTheme();
   const { user } = useUser();
 
   return (
     <div className="flex h-full flex-col bg-white dark:bg-[#0D0F14]">
-      <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-200 dark:border-white/[0.07]">
-        <Link to="/admin" onClick={onNavigate} className="flex items-center gap-2.5">
+      <div className="flex items-center justify-between gap-2 px-4 py-3.5 sm:px-5 sm:py-4 border-b border-zinc-200 dark:border-white/[0.07]">
+        <Link to="/admin" onClick={onNavigate} className="flex items-center gap-2.5 min-w-0">
           <img
             src="/icon.png"
             alt="CallScreen"
-            className="h-7 w-7 rounded-lg object-cover ring-1 ring-black/10 dark:ring-white/10"
+            className="h-7 w-7 shrink-0 rounded-lg object-cover ring-1 ring-black/10 dark:ring-white/10"
           />
-          <div className="flex items-center gap-2">
-            <span className="text-base font-bold tracking-tight text-zinc-900 dark:text-[#F4F5F7]">
-              CallScreen
-            </span>
-            <span
-              className="h-1.5 w-1.5 rounded-full bg-teal-500"
-              title="Answer-only agent active"
-            />
-          </div>
+          <span className="text-base font-bold tracking-tight text-zinc-900 dark:text-[#F4F5F7] truncate">
+            CallScreen
+          </span>
         </Link>
-        <button
-          type="button"
-          onClick={toggleTheme}
-          className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-zinc-100 transition-colors cursor-pointer"
-          title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-          aria-label="Toggle theme"
-        >
-          {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-        </button>
+        {onClose ? (
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-zinc-100 transition-colors cursor-pointer"
+            aria-label="Close navigation menu"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-zinc-100 transition-colors cursor-pointer"
+            title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+            aria-label="Toggle theme"
+          >
+            {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
+        )}
       </div>
 
       <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto" aria-label="Main navigation">
@@ -149,16 +154,11 @@ export function Sidebar() {
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative z-10 flex w-64 max-w-[80vw] flex-col border-r border-zinc-200 dark:border-white/[0.08]">
-            <button
-              type="button"
-              onClick={() => setMobileOpen(false)}
-              className="absolute right-3 top-3.5 z-20 rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-white/[0.06]"
-              aria-label="Close navigation menu"
-            >
-              <X className="h-4 w-4" />
-            </button>
-            <SidebarContent onNavigate={() => setMobileOpen(false)} />
+          <aside className="relative z-10 flex h-full w-72 max-w-[82vw] flex-col border-r border-zinc-200 shadow-2xl dark:border-white/[0.08]">
+            <SidebarContent
+              onNavigate={() => setMobileOpen(false)}
+              onClose={() => setMobileOpen(false)}
+            />
           </aside>
         </div>
       )}
