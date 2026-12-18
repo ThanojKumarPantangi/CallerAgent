@@ -123,7 +123,7 @@ const SETTINGS_SECTIONS = [
   { id: "telephony", label: "Telephony provider" },
   { id: "llm", label: "AI / LLM provider" },
   { id: "voice", label: "Voice (STT / TTS)" },
-  { id: "recording", label: "Backblaze B2 recording" },
+  { id: "recording", label: "Call recording & storage" },
   { id: "alerts", label: "Telegram & email alerts" },
   { id: "calendar", label: "Calendar & auto-spam" },
   { id: "instructions", label: "Custom instructions" },
@@ -209,6 +209,13 @@ export default function SettingsPage() {
     b2Endpoint: settings?.b2Endpoint ?? "",
     b2Region: settings?.b2Region ?? "us-west-004",
     b2Bucket: settings?.b2Bucket ?? "",
+    r2Endpoint: settings?.r2Endpoint ?? "",
+    r2Bucket: settings?.r2Bucket ?? "",
+    s3Region: settings?.s3Region ?? "us-east-1",
+    s3Bucket: settings?.s3Bucket ?? "",
+    customS3Endpoint: settings?.customS3Endpoint ?? "",
+    customS3Region: settings?.customS3Region ?? "us-east-1",
+    customS3Bucket: settings?.customS3Bucket ?? "",
     alertChannel: settings?.alertChannel ?? "off",
     telegramChatId: settings?.telegramChatId ?? "",
     notifyEmail: settings?.notifyEmail ?? "",
@@ -772,12 +779,40 @@ export default function SettingsPage() {
           <Card id="recording">
             <CardHeader>
               <h3 className="text-base font-semibold text-zinc-900 dark:text-[#F4F5F7]">
-                Call Recording (Backblaze B2)
+                Call Recording &amp; Cloud Storage
               </h3>
               <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                Records caller audio from the WebSocket stream (zero extra Twilio fees) and stores
-                it in your private Backblaze B2 bucket
+                Only the active storage provider receives new recordings — other saved bucket credentials stay stored safely
               </p>
+              <ProviderSelector
+                value={form.storageProvider}
+                onChange={(opt) => setDraft({ ...draft, storageProvider: opt.id })}
+                options={[
+                  {
+                    id: "b2",
+                    label: "Backblaze B2",
+                    configured: Boolean(form.b2Bucket && (masked.b2KeyId || draft.b2KeyId)),
+                  },
+                  {
+                    id: "r2",
+                    label: "Cloudflare R2",
+                    configured: Boolean(form.r2Bucket && (masked.r2AccessKeyId || draft.r2AccessKeyId)),
+                  },
+                  {
+                    id: "s3",
+                    label: "AWS S3",
+                    configured: Boolean(form.s3Bucket && (masked.s3AccessKeyId || draft.s3AccessKeyId)),
+                  },
+                  {
+                    id: "custom_s3",
+                    label: "Custom S3",
+                    configured: Boolean(
+                      form.customS3Bucket &&
+                        (masked.customS3AccessKeyId || draft.customS3AccessKeyId)
+                    ),
+                  },
+                ]}
+              />
             </CardHeader>
             <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-end">
               <ToggleCard
@@ -786,7 +821,7 @@ export default function SettingsPage() {
                 checked={Boolean(form.recordingEnabled)}
                 onChange={(val) => setDraft({ ...draft, recordingEnabled: val })}
                 title="Enable Call Recording & Cloud Storage"
-                description="Captures caller audio from the live stream and saves WAV recordings to your selected cloud bucket for playback in Call History."
+                description="Captures caller audio from the live stream and saves WAV recordings to your active cloud bucket for playback in Call History."
               />
               <div className="space-y-1.5">
                 <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">
@@ -798,40 +833,147 @@ export default function SettingsPage() {
                   onChange={(e) => setDraft({ ...draft, storageProvider: e.target.value })}
                 >
                   <option value="b2">Backblaze B2 (S3-compatible)</option>
+                  <option value="r2">Cloudflare R2 (Zero egress)</option>
+                  <option value="s3">AWS S3</option>
+                  <option value="custom_s3">Custom S3 (MinIO / Supabase / Spaces)</option>
                 </select>
               </div>
-              <Input
-                label="B2 S3 Endpoint"
-                placeholder="https://s3.us-west-004.backblazeb2.com"
-                value={form.b2Endpoint}
-                onChange={(e) => setDraft({ ...draft, b2Endpoint: e.target.value })}
-              />
-              <Input
-                label="B2 Region"
-                placeholder="us-west-004"
-                value={form.b2Region}
-                onChange={(e) => setDraft({ ...draft, b2Region: e.target.value })}
-              />
-              <Input
-                label="B2 Bucket Name"
-                placeholder="my-call-recordings"
-                value={form.b2Bucket}
-                onChange={(e) => setDraft({ ...draft, b2Bucket: e.target.value })}
-              />
-              <SecretInput
-                label="B2 Key ID"
-                value={draft.b2KeyId}
-                maskedValue={masked.b2KeyId}
-                placeholder="004..."
-                onChange={(v) => setDraft({ ...draft, b2KeyId: v })}
-              />
-              <SecretInput
-                label="B2 Application Key"
-                value={draft.b2ApplicationKey}
-                maskedValue={masked.b2ApplicationKey}
-                placeholder="K004..."
-                onChange={(v) => setDraft({ ...draft, b2ApplicationKey: v })}
-              />
+
+              {form.storageProvider === "b2" && (
+                <>
+                  <Input
+                    label="B2 S3 Endpoint"
+                    placeholder="https://s3.us-west-004.backblazeb2.com"
+                    value={form.b2Endpoint}
+                    onChange={(e) => setDraft({ ...draft, b2Endpoint: e.target.value })}
+                  />
+                  <Input
+                    label="B2 Region"
+                    placeholder="us-west-004"
+                    value={form.b2Region}
+                    onChange={(e) => setDraft({ ...draft, b2Region: e.target.value })}
+                  />
+                  <Input
+                    label="B2 Bucket Name"
+                    placeholder="my-call-recordings"
+                    value={form.b2Bucket}
+                    onChange={(e) => setDraft({ ...draft, b2Bucket: e.target.value })}
+                  />
+                  <SecretInput
+                    label="B2 Key ID"
+                    value={draft.b2KeyId}
+                    maskedValue={masked.b2KeyId}
+                    placeholder="004..."
+                    onChange={(v) => setDraft({ ...draft, b2KeyId: v })}
+                  />
+                  <SecretInput
+                    label="B2 Application Key"
+                    value={draft.b2ApplicationKey}
+                    maskedValue={masked.b2ApplicationKey}
+                    placeholder="K004..."
+                    onChange={(v) => setDraft({ ...draft, b2ApplicationKey: v })}
+                  />
+                </>
+              )}
+
+              {form.storageProvider === "r2" && (
+                <>
+                  <Input
+                    label="R2 S3 Endpoint"
+                    placeholder="https://<account-id>.r2.cloudflarestorage.com"
+                    value={form.r2Endpoint}
+                    onChange={(e) => setDraft({ ...draft, r2Endpoint: e.target.value })}
+                  />
+                  <Input
+                    label="R2 Bucket Name"
+                    placeholder="callscreen-recordings"
+                    value={form.r2Bucket}
+                    onChange={(e) => setDraft({ ...draft, r2Bucket: e.target.value })}
+                  />
+                  <SecretInput
+                    label="R2 Access Key ID"
+                    value={draft.r2AccessKeyId}
+                    maskedValue={masked.r2AccessKeyId}
+                    placeholder="Enter R2 Access Key ID"
+                    onChange={(v) => setDraft({ ...draft, r2AccessKeyId: v })}
+                  />
+                  <SecretInput
+                    label="R2 Secret Access Key"
+                    value={draft.r2SecretAccessKey}
+                    maskedValue={masked.r2SecretAccessKey}
+                    placeholder="Enter R2 Secret Access Key"
+                    onChange={(v) => setDraft({ ...draft, r2SecretAccessKey: v })}
+                  />
+                </>
+              )}
+
+              {form.storageProvider === "s3" && (
+                <>
+                  <Input
+                    label="AWS Region"
+                    placeholder="us-east-1 or ap-south-1"
+                    value={form.s3Region}
+                    onChange={(e) => setDraft({ ...draft, s3Region: e.target.value })}
+                  />
+                  <Input
+                    label="S3 Bucket Name"
+                    placeholder="my-callscreen-recordings"
+                    value={form.s3Bucket}
+                    onChange={(e) => setDraft({ ...draft, s3Bucket: e.target.value })}
+                  />
+                  <SecretInput
+                    label="AWS Access Key ID"
+                    value={draft.s3AccessKeyId}
+                    maskedValue={masked.s3AccessKeyId}
+                    placeholder="AKIA..."
+                    onChange={(v) => setDraft({ ...draft, s3AccessKeyId: v })}
+                  />
+                  <SecretInput
+                    label="AWS Secret Access Key"
+                    value={draft.s3SecretAccessKey}
+                    maskedValue={masked.s3SecretAccessKey}
+                    placeholder="Enter AWS Secret Access Key"
+                    onChange={(v) => setDraft({ ...draft, s3SecretAccessKey: v })}
+                  />
+                </>
+              )}
+
+              {form.storageProvider === "custom_s3" && (
+                <>
+                  <Input
+                    label="S3-Compatible Endpoint"
+                    placeholder="https://<project>.supabase.co/storage/v1/s3"
+                    value={form.customS3Endpoint}
+                    onChange={(e) => setDraft({ ...draft, customS3Endpoint: e.target.value })}
+                  />
+                  <Input
+                    label="Region"
+                    placeholder="us-east-1"
+                    value={form.customS3Region}
+                    onChange={(e) => setDraft({ ...draft, customS3Region: e.target.value })}
+                  />
+                  <Input
+                    label="Bucket Name"
+                    placeholder="call-recordings"
+                    value={form.customS3Bucket}
+                    onChange={(e) => setDraft({ ...draft, customS3Bucket: e.target.value })}
+                  />
+                  <SecretInput
+                    label="Access Key ID"
+                    value={draft.customS3AccessKeyId}
+                    maskedValue={masked.customS3AccessKeyId}
+                    placeholder="Enter Access Key ID"
+                    onChange={(v) => setDraft({ ...draft, customS3AccessKeyId: v })}
+                  />
+                  <SecretInput
+                    label="Secret Access Key"
+                    value={draft.customS3SecretAccessKey}
+                    maskedValue={masked.customS3SecretAccessKey}
+                    placeholder="Enter Secret Access Key"
+                    onChange={(v) => setDraft({ ...draft, customS3SecretAccessKey: v })}
+                  />
+                </>
+              )}
             </CardContent>
           </Card>
 

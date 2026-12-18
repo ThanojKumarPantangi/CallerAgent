@@ -162,21 +162,52 @@ const GUIDE_STEPS = [
   {
     id: "step-recording",
     num: "04",
-    title: "Call Recording — Backblaze B2",
-    subtitle: "Private S3-compatible call audio storage with zero extra Twilio fees",
+    title: "Call Recording & Cloud Storage",
+    subtitle: "Private S3-compatible call audio storage with zero extra telephony fees",
     badge: "Optional",
     badgeVariant: "default",
     icon: HardDrive,
     providers: [
       {
         id: "b2",
-        name: "Backblaze B2 Private Bucket",
+        name: "Backblaze B2",
         url: "https://secure.backblaze.com/b2_buckets.htm",
         steps: [
           "Create a Private Bucket (keep Default Encryption enabled and Object Lock disabled).",
           "Copy the Bucket Name and S3 Endpoint (prepend https://, e.g. https://s3.eu-central-003.backblazeb2.com). The Region is the middle segment (e.g. eu-central-003).",
           "Go to Application Keys → Add a New Application Key, select your bucket, and grant Read and Write access.",
           "Paste keyID into B2 Key ID and applicationKey into B2 Application Key, then enable Call Recording in Settings.",
+        ],
+      },
+      {
+        id: "r2",
+        name: "Cloudflare R2 (Zero Egress)",
+        url: "https://dash.cloudflare.com/?to=/:account/r2",
+        steps: [
+          "Open Cloudflare Dashboard → R2 Object Storage and create a new bucket.",
+          "Go to R2 → Manage R2 API Tokens → Create API Token with Object Read & Write permissions for your bucket.",
+          "Copy the S3 API Endpoint (https://<account-id>.r2.cloudflarestorage.com), Access Key ID, and Secret Access Key.",
+          "Select Cloudflare R2 in Settings, paste your credentials, and enable Call Recording.",
+        ],
+      },
+      {
+        id: "s3",
+        name: "AWS S3",
+        url: "https://s3.console.aws.amazon.com/s3/buckets",
+        steps: [
+          "Create a private S3 bucket in your preferred AWS Region (e.g. ap-south-1 or us-east-1).",
+          "In IAM → Users, create an access key with s3:PutObject, s3:GetObject, and s3:DeleteObject permissions for that bucket.",
+          "Select AWS S3 in Settings and enter your Region, Bucket Name, Access Key ID, and Secret Access Key.",
+        ],
+      },
+      {
+        id: "custom_s3",
+        name: "Custom S3 (Supabase / MinIO / Spaces)",
+        url: "https://supabase.com/docs/guides/storage/s3/authentication",
+        steps: [
+          "Create a private bucket in Supabase Storage, MinIO, DigitalOcean Spaces, Wasabi, or GCS (HMAC).",
+          "Copy the S3-compatible Endpoint URL, Region, Bucket Name, Access Key ID, and Secret Access Key.",
+          "Select Custom S3 in Settings, paste those details, and enable Call Recording.",
         ],
       },
     ],
@@ -401,7 +432,7 @@ export default function GuidePage() {
           </p>
         </div>
         <Link
-          to="/admin/settings"
+          to="/app/settings"
           className="inline-flex items-center justify-center rounded-lg bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-500 dark:bg-teal-500 dark:text-[#042F2E] dark:hover:bg-teal-400 transition-colors"
         >
           Go to settings
