@@ -30,7 +30,7 @@ export function RecentCalls({ calls: data, isLoading }) {
           </p>
         </div>
         <Link
-          to="/admin/calls"
+          to="/app/calls"
           className="text-xs font-medium text-teal-600 hover:text-teal-500 dark:text-teal-400 dark:hover:text-teal-300"
         >
           View all calls
@@ -49,7 +49,7 @@ export function RecentCalls({ calls: data, isLoading }) {
             <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
               Place a test call from Call History or connect your forwarding number in the{" "}
               <Link
-                to="/admin/guide"
+                to="/app/guide"
                 className="text-teal-600 hover:underline dark:text-teal-400"
               >
                 Setup Guide

@@ -33,13 +33,13 @@ export default function DashboardPage() {
         </div>
         <div className="flex items-center gap-2.5 w-full sm:w-auto">
           <Link
-            to="/admin/calls"
+            to="/app/calls"
             className="flex-1 sm:flex-none inline-flex items-center justify-center rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-white/[0.1] dark:bg-[#181B24] dark:text-zinc-200 dark:hover:bg-[#1E222E] transition-colors"
           >
             Test a call
           </Link>
           <Link
-            to="/admin/settings"
+            to="/app/settings"
             className="flex-1 sm:flex-none inline-flex items-center justify-center rounded-lg bg-teal-600 px-3.5 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-teal-500 dark:bg-teal-500 dark:text-[#042F2E] dark:hover:bg-teal-400 transition-colors"
           >
             Configure agent
