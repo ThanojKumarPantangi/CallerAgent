@@ -98,15 +98,18 @@ async function hangupPlivoOrVobizCall(
  * Bidirectional WebSocket server for Plivo & Vobiz (/ws/plivo-stream).
  * Telephony acts as phone line only; your configured Voice Provider handles both STT and TTS.
  */
-export function createPlivoStreamServer(): WebSocketServer {
+export function createPlivoLikeStreamServer(
+  defaultProvider: "plivo" | "vobiz" = "plivo"
+): WebSocketServer {
   const wss = new WebSocketServer({ noServer: true });
 
   wss.on("connection", (ws: WebSocket, req: IncomingMessage) => {
-    const reqUrl = new URL(req.url ?? "/ws/plivo-stream", "http://localhost");
+    const reqUrl = new URL(req.url ?? `/ws/${defaultProvider}-stream`, "http://localhost");
     const initialCallSid = reqUrl.searchParams.get("callSid") ?? "";
     const initialLang = reqUrl.searchParams.get("lang") ?? "";
     const providerParam = reqUrl.searchParams.get("provider");
-    const provider: "plivo" | "vobiz" = providerParam === "vobiz" ? "vobiz" : "plivo";
+    const provider: "plivo" | "vobiz" =
+      providerParam === "vobiz" || providerParam === "plivo" ? providerParam : defaultProvider;
 
     console.log(`[${provider}-ws] Stream connected callSid=${initialCallSid} lang=${initialLang}`);
 
@@ -394,4 +397,8 @@ export function createPlivoStreamServer(): WebSocketServer {
   });
 
   return wss;
+}
+
+export function createPlivoStreamServer(): WebSocketServer {
+  return createPlivoLikeStreamServer("plivo");
 }

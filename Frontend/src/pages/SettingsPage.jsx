@@ -192,11 +192,13 @@ export default function SettingsPage() {
     customInstructions: settings?.customInstructions ?? "",
     publicUrl: settings?.publicUrl ?? "",
     telephonyProvider: settings?.telephonyProvider ?? "twilio",
-    validateTwilioSignature: settings?.validateTwilioSignature ?? true,
+    validateTwilioSignature: settings?.validateTwilioSignature ?? false,
     twilioPhoneNumber: settings?.twilioPhoneNumber ?? "",
+    validatePlivoSignature: settings?.validatePlivoSignature ?? false,
     plivoPhoneNumber: settings?.plivoPhoneNumber ?? "",
     exotelPhoneNumber: settings?.exotelPhoneNumber ?? "",
     exotelSubdomain: settings?.exotelSubdomain ?? "api.exotel.com",
+    validateVobizSignature: settings?.validateVobizSignature ?? false,
     vobizPhoneNumber: settings?.vobizPhoneNumber ?? "",
     vobizApiUrl: settings?.vobizApiUrl ?? "https://api.vobiz.ai",
     llmProvider: settings?.llmProvider ?? "openai",
@@ -476,6 +478,14 @@ export default function SettingsPage() {
                     placeholder="Enter Plivo Auth Token"
                     onChange={(v) => setDraft({ ...draft, plivoAuthToken: v })}
                   />
+                  <ToggleCard
+                    className="sm:col-span-2"
+                    icon={ShieldCheck}
+                    checked={Boolean(form.validatePlivoSignature)}
+                    onChange={(val) => setDraft({ ...draft, validatePlivoSignature: val })}
+                    title="Verify Plivo Webhook Signatures"
+                    description="Validates the X-Plivo-Signature-V3 / V2 headers on incoming calls so only authentic requests from Plivo are accepted."
+                  />
                 </>
               )}
 
@@ -514,6 +524,13 @@ export default function SettingsPage() {
                     placeholder="Enter Exotel API Token"
                     onChange={(v) => setDraft({ ...draft, exotelApiToken: v })}
                   />
+                  <SecretInput
+                    label="Exotel Webhook Secret Token (Optional)"
+                    value={draft.exotelWebhookSecret}
+                    maskedValue={masked.exotelWebhookSecret}
+                    placeholder="Optional secret for ?token=... verification"
+                    onChange={(v) => setDraft({ ...draft, exotelWebhookSecret: v })}
+                  />
                 </>
               )}
 
@@ -544,6 +561,14 @@ export default function SettingsPage() {
                     maskedValue={masked.vobizAuthToken}
                     placeholder="Enter Vobiz Auth Token"
                     onChange={(v) => setDraft({ ...draft, vobizAuthToken: v })}
+                  />
+                  <ToggleCard
+                    className="sm:col-span-2"
+                    icon={ShieldCheck}
+                    checked={Boolean(form.validateVobizSignature)}
+                    onChange={(val) => setDraft({ ...draft, validateVobizSignature: val })}
+                    title="Verify Vobiz Webhook Signatures"
+                    description="Validates the X-Plivo-Signature-V3 / V2 headers on incoming calls so only authentic requests from Vobiz are accepted."
                   />
                 </>
               )}

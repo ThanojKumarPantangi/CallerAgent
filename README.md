@@ -130,7 +130,10 @@ CallerAgent/
 │   │   │   └── types.ts                 # Shared ChatMessage types
 │   │   ├── middleware/
 │   │   │   ├── auth.ts                  # Clerk JWT verification
-│   │   │   └── twilioSignature.ts       # X-Twilio-Signature webhook validator
+│   │   │   ├── exotelToken.ts           # Exotel optional secret token validator
+│   │   │   ├── plivoSignature.ts        # X-Plivo-Signature-V3 / V2 HMAC validator
+│   │   │   ├── twilioSignature.ts       # X-Twilio-Signature webhook validator
+│   │   │   └── vobizSignature.ts        # Vobiz HMAC webhook validator
 │   │   ├── notifications/
 │   │   │   ├── email/
 │   │   │   │   └── resendNotifier.ts    # Resend email alerts
@@ -157,12 +160,14 @@ CallerAgent/
 │   │   │   ├── exotel/
 │   │   │   │   └── exotelStream.ts      # Exotel /ws/exotel-stream WS server
 │   │   │   ├── plivo/
-│   │   │   │   └── plivoStream.ts       # Plivo & Vobiz /ws/plivo-stream WS server
+│   │   │   │   └── plivoStream.ts       # Plivo /ws/plivo-stream WS server
 │   │   │   ├── shared/
 │   │   │   │   ├── audioConverter.ts    # mu-law <-> PCM <-> WAV converters
 │   │   │   │   └── durationGuard.ts     # Wrap-up warning & hard call cutoff timers
-│   │   │   └── twilio/
-│   │   │       └── twilioStream.ts      # Twilio /ws/media-stream WS server
+│   │   │   ├── twilio/
+│   │   │   │   └── twilioStream.ts      # Twilio /ws/media-stream WS server
+│   │   │   └── vobiz/
+│   │   │       └── vobizStream.ts       # Vobiz /ws/vobiz-stream WS server
 │   │   ├── utils/
 │   │   │   └── crypto.ts                # AES-256-GCM encrypt/decrypt helpers
 │   │   ├── voice/
@@ -287,8 +292,9 @@ The React + Vite + Tailwind CSS v4 frontend features a dark-first console (`#090
 - `POST /webhooks/voice/language` — Twilio language selection & `<Connect><Stream>` handoff
 - `WS /ws/media-stream` — Twilio bidirectional 8kHz mu-law WebSocket stream
 - `POST /webhooks/plivo/incoming` — Plivo inbound & `<Stream>` handoff
+- `WS /ws/plivo-stream` — Plivo bidirectional 8kHz mu-law WebSocket stream
 - `POST /webhooks/vobiz/incoming` — Vobiz inbound & `<Stream>` handoff
-- `WS /ws/plivo-stream` — Plivo & Vobiz bidirectional 8kHz mu-law WebSocket stream
+- `WS /ws/vobiz-stream` — Vobiz bidirectional 8kHz mu-law WebSocket stream
 - `WS /ws/exotel-stream` — Exotel Voicebot bidirectional WebSocket stream
 
 ---

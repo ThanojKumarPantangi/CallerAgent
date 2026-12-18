@@ -25,6 +25,7 @@ export interface ISettings extends Document {
   twilioAccountSid: string;
   twilioAuthToken: string;
   // Plivo
+  validatePlivoSignature: boolean;
   plivoPhoneNumber: string;
   plivoAuthId: string;
   plivoAuthToken: string;
@@ -34,7 +35,9 @@ export interface ISettings extends Document {
   exotelAccountSid: string;
   exotelApiKey: string;
   exotelApiToken: string;
+  exotelWebhookSecret: string;
   // Vobiz
+  validateVobizSignature: boolean;
   vobizPhoneNumber: string;
   vobizApiUrl: string;
   vobizAuthId: string;
@@ -105,11 +108,12 @@ const SettingsSchema = new Schema<ISettings>(
       default: "twilio",
     },
 
-    validateTwilioSignature: { type: Boolean, default: true },
+    validateTwilioSignature: { type: Boolean, default: false },
     twilioPhoneNumber: { type: String, default: "" },
     twilioAccountSid: { type: String, default: "" },
     twilioAuthToken: { type: String, default: "" },
 
+    validatePlivoSignature: { type: Boolean, default: false },
     plivoPhoneNumber: { type: String, default: "" },
     plivoAuthId: { type: String, default: "" },
     plivoAuthToken: { type: String, default: "" },
@@ -119,7 +123,9 @@ const SettingsSchema = new Schema<ISettings>(
     exotelAccountSid: { type: String, default: "" },
     exotelApiKey: { type: String, default: "" },
     exotelApiToken: { type: String, default: "" },
+    exotelWebhookSecret: { type: String, default: "" },
 
+    validateVobizSignature: { type: Boolean, default: false },
     vobizPhoneNumber: { type: String, default: "" },
     vobizApiUrl: { type: String, default: "https://api.vobiz.ai" },
     vobizAuthId: { type: String, default: "" },

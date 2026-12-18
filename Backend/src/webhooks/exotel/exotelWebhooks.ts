@@ -1,4 +1,5 @@
 import { Router, type Request, type Response } from "express";
+import { validateExotelWebhookToken } from "../../middleware/exotelToken.js";
 import {
   checkAndInitIncomingCall,
   completeCallSession,
@@ -7,6 +8,7 @@ import {
 } from "../shared/callSession.js";
 
 export const exotelWebhooksRouter = Router();
+exotelWebhooksRouter.use(validateExotelWebhookToken);
 
 /**
  * Exotel Passthru / Incoming webhook (GET or POST).

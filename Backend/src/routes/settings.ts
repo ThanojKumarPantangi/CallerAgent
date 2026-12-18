@@ -23,9 +23,11 @@ const updateSettingsSchema = z.object({
   validateTwilioSignature: z.boolean().optional(),
   twilioPhoneNumber: z.string().max(30).optional(),
 
+  validatePlivoSignature: z.boolean().optional(),
   plivoPhoneNumber: z.string().max(30).optional(),
   exotelPhoneNumber: z.string().max(30).optional(),
   exotelSubdomain: z.string().max(100).optional(),
+  validateVobizSignature: z.boolean().optional(),
   vobizPhoneNumber: z.string().max(30).optional(),
   vobizApiUrl: z.string().url().or(z.literal("")).optional(),
 
@@ -61,6 +63,7 @@ const updateSettingsSchema = z.object({
   exotelAccountSid: z.string().optional(),
   exotelApiKey: z.string().optional(),
   exotelApiToken: z.string().optional(),
+  exotelWebhookSecret: z.string().optional(),
   vobizAuthId: z.string().optional(),
   vobizAuthToken: z.string().optional(),
   openAiApiKey: z.string().optional(),

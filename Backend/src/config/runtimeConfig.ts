@@ -28,6 +28,7 @@ export interface RuntimeConfig {
   twilioAccountSid: string;
   twilioAuthToken: string;
 
+  validatePlivoSignature: boolean;
   plivoPhoneNumber: string;
   plivoAuthId: string;
   plivoAuthToken: string;
@@ -37,7 +38,9 @@ export interface RuntimeConfig {
   exotelAccountSid: string;
   exotelApiKey: string;
   exotelApiToken: string;
+  exotelWebhookSecret: string;
 
+  validateVobizSignature: boolean;
   vobizPhoneNumber: string;
   vobizApiUrl: string;
   vobizAuthId: string;
@@ -95,6 +98,7 @@ export const SECRET_FIELDS = [
   "exotelAccountSid",
   "exotelApiKey",
   "exotelApiToken",
+  "exotelWebhookSecret",
   "vobizAuthId",
   "vobizAuthToken",
   "openAiApiKey",
@@ -146,11 +150,12 @@ export async function getRuntimeConfig(userId: string): Promise<RuntimeConfig> {
     publicUrl: db.publicUrl ?? "",
     telephonyProvider: db.telephonyProvider || "twilio",
 
-    validateTwilioSignature: db.validateTwilioSignature ?? true,
+    validateTwilioSignature: db.validateTwilioSignature ?? false,
     twilioPhoneNumber: db.twilioPhoneNumber ?? "",
     twilioAccountSid: decryptSecret(db.twilioAccountSid),
     twilioAuthToken: decryptSecret(db.twilioAuthToken),
 
+    validatePlivoSignature: db.validatePlivoSignature ?? false,
     plivoPhoneNumber: db.plivoPhoneNumber ?? "",
     plivoAuthId: decryptSecret(db.plivoAuthId),
     plivoAuthToken: decryptSecret(db.plivoAuthToken),
@@ -160,7 +165,9 @@ export async function getRuntimeConfig(userId: string): Promise<RuntimeConfig> {
     exotelAccountSid: decryptSecret(db.exotelAccountSid),
     exotelApiKey: decryptSecret(db.exotelApiKey),
     exotelApiToken: decryptSecret(db.exotelApiToken),
+    exotelWebhookSecret: decryptSecret(db.exotelWebhookSecret),
 
+    validateVobizSignature: db.validateVobizSignature ?? false,
     vobizPhoneNumber: db.vobizPhoneNumber ?? "",
     vobizApiUrl: db.vobizApiUrl || "https://api.vobiz.ai",
     vobizAuthId: decryptSecret(db.vobizAuthId),
@@ -258,6 +265,7 @@ export async function getSanitizedDashboardSettings(userId: string) {
     exotelAccountSid: maskSecret(cfg.exotelAccountSid),
     exotelApiKey: maskSecret(cfg.exotelApiKey),
     exotelApiToken: maskSecret(cfg.exotelApiToken),
+    exotelWebhookSecret: maskSecret(cfg.exotelWebhookSecret),
     vobizAuthId: maskSecret(cfg.vobizAuthId),
     vobizAuthToken: maskSecret(cfg.vobizAuthToken),
     openAiApiKey: maskSecret(cfg.openAiApiKey),
@@ -291,9 +299,11 @@ export async function getSanitizedDashboardSettings(userId: string) {
     telephonyProvider: cfg.telephonyProvider,
     validateTwilioSignature: cfg.validateTwilioSignature,
     twilioPhoneNumber: cfg.twilioPhoneNumber,
+    validatePlivoSignature: cfg.validatePlivoSignature,
     plivoPhoneNumber: cfg.plivoPhoneNumber,
     exotelPhoneNumber: cfg.exotelPhoneNumber,
     exotelSubdomain: cfg.exotelSubdomain,
+    validateVobizSignature: cfg.validateVobizSignature,
     vobizPhoneNumber: cfg.vobizPhoneNumber,
     vobizApiUrl: cfg.vobizApiUrl,
     llmProvider: cfg.llmProvider,

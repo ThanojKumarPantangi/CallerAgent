@@ -1,4 +1,6 @@
 import { Router, type Request, type Response } from "express";
+import { validatePlivoSignature } from "../../middleware/plivoSignature.js";
+import { validateVobizSignature } from "../../middleware/vobizSignature.js";
 import {
   checkAndInitIncomingCall,
   completeCallSession,
@@ -23,6 +25,7 @@ function escapeXml(str: string): string {
 export function createPlivoLikeRouter(providerPrefix: "/webhooks/plivo" | "/webhooks/vobiz"): Router {
   const router = Router();
   const providerName = providerPrefix === "/webhooks/plivo" ? "plivo" : "vobiz";
+  router.use(providerName === "plivo" ? validatePlivoSignature : validateVobizSignature);
 
   router.all("/incoming", async (req: Request, res: Response) => {
     const params = { ...req.query, ...req.body } as Record<string, string>;
@@ -82,7 +85,8 @@ export function createPlivoLikeRouter(providerPrefix: "/webhooks/plivo" | "/webh
     }
 
     const wsBase = cfg.publicUrl.replace(/\/$/, "").replace(/^http/i, "ws");
-    const streamUrl = `${wsBase}/ws/plivo-stream?callSid=${encodeURIComponent(callSid)}&lang=${encodeURIComponent(lang.code)}&provider=${providerName}`;
+    const streamPath = providerName === "vobiz" ? "/ws/vobiz-stream" : "/ws/plivo-stream";
+    const streamUrl = `${wsBase}${streamPath}?callSid=${encodeURIComponent(callSid)}&lang=${encodeURIComponent(lang.code)}&provider=${providerName}`;
     const extraHeaders = `callSid=${callSid},lang=${lang.code},provider=${providerName}`;
     console.log(
       `[${providerPrefix}] /language sid=${callSid} digit=${digit} lang=${lang.code} -> stream=${streamUrl}`
