@@ -1,13 +1,21 @@
 import type { NextFunction, Request, Response } from "express";
 import twilio from "twilio";
-import { getRuntimeConfig } from "../config/runtimeConfig.js";
+import { getRuntimeConfig, resolveUserIdForCall } from "../config/runtimeConfig.js";
 
 export async function validateTwilioSignature(
   req: Request,
   res: Response,
   next: NextFunction
 ): Promise<void> {
-  const cfg = await getRuntimeConfig();
+  const toNumber = String(req.body?.To ?? req.query?.To ?? "");
+  const callSid = String(req.body?.CallSid ?? req.query?.callSid ?? "");
+  const userId = await resolveUserIdForCall(toNumber, callSid);
+  if (!userId) {
+    next();
+    return;
+  }
+
+  const cfg = await getRuntimeConfig(userId);
   if (!cfg.validateTwilioSignature || !cfg.twilioAuthToken) {
     next();
     return;

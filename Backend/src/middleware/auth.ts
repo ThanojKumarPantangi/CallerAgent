@@ -1,24 +1,46 @@
+import { getAuth, verifyToken } from "@clerk/express";
 import type { NextFunction, Request, Response } from "express";
 import { getEnv } from "../config/env.js";
 
+export interface AuthenticatedRequest extends Request {
+  userId?: string;
+}
+
 /**
- * Protects REST management endpoints when API_SECRET_KEY is configured.
- * Accepts either `Authorization: Bearer <key>` or `X-API-Key: <key>`.
+ * Verifies the Clerk session JWT and attaches `req.userId`.
  */
-export function requireApiKey(req: Request, res: Response, next: NextFunction): void {
-  const env = getEnv();
-  if (!env.API_SECRET_KEY) {
+export async function requireAuth(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  const auth = getAuth(req);
+  if (auth.userId) {
+    req.userId = auth.userId;
     next();
     return;
   }
 
   const authHeader = req.header("authorization") ?? "";
-  const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-  const apiKeyHeader = req.header("x-api-key")?.trim() ?? "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
 
-  if (bearerToken === env.API_SECRET_KEY || apiKeyHeader === env.API_SECRET_KEY) {
-    next();
-    return;
+  if (token) {
+    try {
+      const env = getEnv();
+      const payload = await verifyToken(token, {
+        secretKey: env.CLERK_SECRET_KEY,
+        clockSkewInMs: 60_000,
+      });
+      if (payload.sub) {
+        req.userId = payload.sub;
+        next();
+        return;
+      }
+    } catch (err) {
+      console.error(`[auth] verifyToken failed on ${req.method} ${req.originalUrl}:`, err);
+    }
+  } else {
+    console.warn(`[auth] Missing Bearer token on ${req.method} ${req.originalUrl}`);
   }
 
   res.status(401).json({ error: "Unauthorized" });
