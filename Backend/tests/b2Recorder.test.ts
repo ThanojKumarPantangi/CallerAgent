@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RuntimeConfig } from "../src/config/runtimeConfig.js";
-import { isB2Configured, uploadCallRecording } from "../src/storage/b2Recorder.js";
+import { isStorageConfigured, uploadCallRecording } from "../src/storage/index.js";
 
 function baseConfig(overrides: Partial<RuntimeConfig> = {}): RuntimeConfig {
   return {
@@ -38,9 +38,9 @@ function baseConfig(overrides: Partial<RuntimeConfig> = {}): RuntimeConfig {
 
 describe("b2Recorder", () => {
   it("detects whether Backblaze B2 is configured", () => {
-    expect(isB2Configured(baseConfig())).toBe(false);
+    expect(isStorageConfigured(baseConfig())).toBe(false);
     expect(
-      isB2Configured(
+      isStorageConfigured(
         baseConfig({
           b2Endpoint: "https://s3.us-west-004.backblazazeb2.com",
           b2Bucket: "my-calls",

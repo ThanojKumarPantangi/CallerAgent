@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildAgentSystemPrompt } from "../src/ai/prompts.js";
+import { buildAgentSystemPrompt } from "../src/llms/prompts.js";
 import { getLanguageByDigit } from "../src/config/languages.js";
 
 describe("buildAgentSystemPrompt", () => {

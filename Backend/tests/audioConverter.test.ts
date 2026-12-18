@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mulawToPcm, pcmToMulaw, pcmToWav } from "../src/voice/audioConverter.js";
+import { mulawToPcm, pcmToMulaw, pcmToWav } from "../src/streams/shared/audioConverter.js";
 
 describe("audioConverter", () => {
   it("round-trips 16-bit PCM through mu-law", () => {

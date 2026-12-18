@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DurationGuard } from "../src/voice/durationGuard.js";
+import { DurationGuard } from "../src/streams/shared/durationGuard.js";
 
 describe("DurationGuard", () => {
   beforeEach(() => {
