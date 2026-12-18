@@ -1,37 +1,46 @@
 import { cn } from "@/lib/utils";
 
-export function Card({ children, className }) {
+export function Card({ children, className, ...props }) {
   return (
     <div
       className={cn(
-        "bg-white rounded-lg border border-gray-200 shadow-sm dark:bg-gray-900 dark:border-gray-800",
+        "rounded-xl border border-zinc-200 bg-white dark:border-white/[0.08] dark:bg-[#11131A]",
         className
       )}
+      {...props}
     >
       {children}
     </div>
   );
 }
 
-export function CardHeader({ children, className }) {
+export function CardHeader({ children, className, ...props }) {
   return (
-    <div className={cn("px-6 py-4 border-b border-gray-200 dark:border-gray-800", className)}>
+    <div
+      className={cn("px-5 py-4 border-b border-zinc-200 dark:border-white/[0.07]", className)}
+      {...props}
+    >
       {children}
     </div>
   );
 }
 
-export function CardContent({ children, className }) {
-  return <div className={cn("px-6 py-4", className)}>{children}</div>;
+export function CardContent({ children, className, ...props }) {
+  return (
+    <div className={cn("px-5 py-4", className)} {...props}>
+      {children}
+    </div>
+  );
 }
 
-export function CardFooter({ children, className }) {
+export function CardFooter({ children, className, ...props }) {
   return (
     <div
       className={cn(
-        "px-6 py-4 border-t border-gray-200 bg-gray-50 rounded-b-lg dark:border-gray-800 dark:bg-gray-900/60",
+        "px-5 py-3.5 border-t border-zinc-200 bg-zinc-50/70 rounded-b-xl dark:border-white/[0.07] dark:bg-white/[0.02]",
         className
       )}
+      {...props}
     >
       {children}
     </div>
