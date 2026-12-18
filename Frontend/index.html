@@ -3,20 +3,26 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/png" href="/icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
     <title>CallScreen — Personal AI Call Agent</title>
     <script>
       (function () {
         try {
           var saved = localStorage.getItem("theme");
-          var prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-          if (saved === "dark" || (!saved && prefersDark)) {
+          if (saved !== "light") {
             document.documentElement.classList.add("dark");
           }
         } catch (e) {}
       })();
     </script>
   </head>
-  <body class="bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100 antialiased">
+  <body class="bg-zinc-50 text-zinc-900 dark:bg-[#090A0F] dark:text-[#F4F5F7] antialiased selection:bg-teal-500/20 selection:text-teal-200">
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
