@@ -1,8 +1,16 @@
-import { getOrCreateSettings, type LlmProvider, type VoiceProvider } from "../db/models/Settings.js";
+import { Call } from "../db/models/Call.js";
+import {
+  getOrCreateSettings,
+  Settings,
+  type LlmProvider,
+  type TelephonyProvider,
+  type VoiceProvider,
+} from "../db/models/Settings.js";
 import { decryptSecret, maskSecret } from "../utils/crypto.js";
 import type { SupportedLanguageCode } from "./languages.js";
 
 export interface RuntimeConfig {
+  userId: string;
   ownerName: string;
   maxCallDurationSec: number;
   wrapUpWarningSec: number;
@@ -11,10 +19,27 @@ export interface RuntimeConfig {
   customInstructions: string;
 
   publicUrl: string;
+  telephonyProvider: TelephonyProvider;
+
   validateTwilioSignature: boolean;
   twilioPhoneNumber: string;
   twilioAccountSid: string;
   twilioAuthToken: string;
+
+  plivoPhoneNumber: string;
+  plivoAuthId: string;
+  plivoAuthToken: string;
+
+  exotelPhoneNumber: string;
+  exotelSubdomain: string;
+  exotelAccountSid: string;
+  exotelApiKey: string;
+  exotelApiToken: string;
+
+  vobizPhoneNumber: string;
+  vobizApiUrl: string;
+  vobizAuthId: string;
+  vobizAuthToken: string;
 
   llmProvider: LlmProvider;
   llmModel: string;
@@ -35,11 +60,25 @@ export interface RuntimeConfig {
   b2Bucket: string;
   b2KeyId: string;
   b2ApplicationKey: string;
+
+  telegramBotToken: string;
+  telegramChatId: string;
+  notifyEmail: string;
+  resendApiKey: string;
+  googleCalendarIcsUrl: string;
+  autoBlockSpam: boolean;
 }
 
 export const SECRET_FIELDS = [
   "twilioAccountSid",
   "twilioAuthToken",
+  "plivoAuthId",
+  "plivoAuthToken",
+  "exotelAccountSid",
+  "exotelApiKey",
+  "exotelApiToken",
+  "vobizAuthId",
+  "vobizAuthToken",
   "openAiApiKey",
   "anthropicApiKey",
   "geminiApiKey",
@@ -49,27 +88,30 @@ export const SECRET_FIELDS = [
   "elevenLabsApiKey",
   "b2KeyId",
   "b2ApplicationKey",
+  "telegramBotToken",
+  "resendApiKey",
+  "googleCalendarIcsUrl",
 ] as const;
 
 export type SecretField = (typeof SECRET_FIELDS)[number];
 
-let cachedConfig: RuntimeConfig | null = null;
-let cachedAt = 0;
+const userConfigCache = new Map<string, { cfg: RuntimeConfig; cachedAt: number }>();
 const CACHE_TTL_MS = 30_000;
 
-export function invalidateRuntimeConfig(): void {
-  cachedConfig = null;
-  cachedAt = 0;
+export function invalidateRuntimeConfig(userId: string): void {
+  userConfigCache.delete(userId);
 }
 
-export async function getRuntimeConfig(): Promise<RuntimeConfig> {
-  if (cachedConfig && Date.now() - cachedAt < CACHE_TTL_MS) {
-    return cachedConfig;
+export async function getRuntimeConfig(userId: string): Promise<RuntimeConfig> {
+  const entry = userConfigCache.get(userId);
+  if (entry && Date.now() - entry.cachedAt < CACHE_TTL_MS) {
+    return entry.cfg;
   }
 
-  const db = await getOrCreateSettings();
+  const db = await getOrCreateSettings(userId);
 
-  cachedConfig = {
+  const cfg: RuntimeConfig = {
+    userId,
     ownerName: db.ownerName || "the owner",
     maxCallDurationSec: db.maxCallDurationSec ?? 180,
     wrapUpWarningSec: db.wrapUpWarningSec ?? 20,
@@ -78,10 +120,27 @@ export async function getRuntimeConfig(): Promise<RuntimeConfig> {
     customInstructions: db.customInstructions ?? "",
 
     publicUrl: db.publicUrl ?? "",
+    telephonyProvider: db.telephonyProvider || "twilio",
+
     validateTwilioSignature: db.validateTwilioSignature ?? true,
     twilioPhoneNumber: db.twilioPhoneNumber ?? "",
     twilioAccountSid: decryptSecret(db.twilioAccountSid),
     twilioAuthToken: decryptSecret(db.twilioAuthToken),
+
+    plivoPhoneNumber: db.plivoPhoneNumber ?? "",
+    plivoAuthId: decryptSecret(db.plivoAuthId),
+    plivoAuthToken: decryptSecret(db.plivoAuthToken),
+
+    exotelPhoneNumber: db.exotelPhoneNumber ?? "",
+    exotelSubdomain: db.exotelSubdomain || "api.exotel.com",
+    exotelAccountSid: decryptSecret(db.exotelAccountSid),
+    exotelApiKey: decryptSecret(db.exotelApiKey),
+    exotelApiToken: decryptSecret(db.exotelApiToken),
+
+    vobizPhoneNumber: db.vobizPhoneNumber ?? "",
+    vobizApiUrl: db.vobizApiUrl || "https://api.vobiz.ai",
+    vobizAuthId: decryptSecret(db.vobizAuthId),
+    vobizAuthToken: decryptSecret(db.vobizAuthToken),
 
     llmProvider: db.llmProvider || "openai",
     llmModel: db.llmModel || "gpt-4o-mini",
@@ -102,18 +161,65 @@ export async function getRuntimeConfig(): Promise<RuntimeConfig> {
     b2Bucket: db.b2Bucket ?? "",
     b2KeyId: decryptSecret(db.b2KeyId),
     b2ApplicationKey: decryptSecret(db.b2ApplicationKey),
+
+    telegramBotToken: decryptSecret(db.telegramBotToken),
+    telegramChatId: db.telegramChatId ?? "",
+    notifyEmail: db.notifyEmail ?? "",
+    resendApiKey: decryptSecret(db.resendApiKey),
+    googleCalendarIcsUrl: decryptSecret(db.googleCalendarIcsUrl),
+    autoBlockSpam: db.autoBlockSpam ?? false,
   };
 
-  cachedAt = Date.now();
-  return cachedConfig;
+  userConfigCache.set(userId, { cfg, cachedAt: Date.now() });
+  return cfg;
 }
 
-export async function getSanitizedDashboardSettings() {
-  const cfg = await getRuntimeConfig();
+/**
+ * Resolve which Clerk userId owns an incoming webhook call by matching
+ * the called virtual number (To) or an existing Call record (callSid).
+ */
+export async function resolveUserIdForCall(
+  toNumber?: string,
+  callSid?: string
+): Promise<string | null> {
+  if (callSid) {
+    const existing = await Call.findOne({ callSid }).select("userId").lean();
+    if (existing?.userId) return existing.userId;
+  }
+
+  if (toNumber) {
+    const normalized = toNumber.trim();
+    const matched = await Settings.findOne({
+      $or: [
+        { twilioPhoneNumber: normalized },
+        { plivoPhoneNumber: normalized },
+        { exotelPhoneNumber: normalized },
+        { vobizPhoneNumber: normalized },
+      ],
+    })
+      .select("userId")
+      .lean();
+    if (matched?.userId) return matched.userId;
+  }
+
+  // Fallback to first configured user if single-tenant or outbound test
+  const first = await Settings.findOne().select("userId").lean();
+  return first?.userId ?? null;
+}
+
+export async function getSanitizedDashboardSettings(userId: string) {
+  const cfg = await getRuntimeConfig(userId);
 
   const secretsMasked: Record<SecretField, string> = {
     twilioAccountSid: maskSecret(cfg.twilioAccountSid),
     twilioAuthToken: maskSecret(cfg.twilioAuthToken),
+    plivoAuthId: maskSecret(cfg.plivoAuthId),
+    plivoAuthToken: maskSecret(cfg.plivoAuthToken),
+    exotelAccountSid: maskSecret(cfg.exotelAccountSid),
+    exotelApiKey: maskSecret(cfg.exotelApiKey),
+    exotelApiToken: maskSecret(cfg.exotelApiToken),
+    vobizAuthId: maskSecret(cfg.vobizAuthId),
+    vobizAuthToken: maskSecret(cfg.vobizAuthToken),
     openAiApiKey: maskSecret(cfg.openAiApiKey),
     anthropicApiKey: maskSecret(cfg.anthropicApiKey),
     geminiApiKey: maskSecret(cfg.geminiApiKey),
@@ -123,6 +229,9 @@ export async function getSanitizedDashboardSettings() {
     elevenLabsApiKey: maskSecret(cfg.elevenLabsApiKey),
     b2KeyId: maskSecret(cfg.b2KeyId),
     b2ApplicationKey: maskSecret(cfg.b2ApplicationKey),
+    telegramBotToken: maskSecret(cfg.telegramBotToken),
+    resendApiKey: maskSecret(cfg.resendApiKey),
+    googleCalendarIcsUrl: maskSecret(cfg.googleCalendarIcsUrl),
   };
 
   return {
@@ -133,8 +242,14 @@ export async function getSanitizedDashboardSettings() {
     defaultLanguage: cfg.defaultLanguage,
     customInstructions: cfg.customInstructions,
     publicUrl: cfg.publicUrl,
+    telephonyProvider: cfg.telephonyProvider,
     validateTwilioSignature: cfg.validateTwilioSignature,
     twilioPhoneNumber: cfg.twilioPhoneNumber,
+    plivoPhoneNumber: cfg.plivoPhoneNumber,
+    exotelPhoneNumber: cfg.exotelPhoneNumber,
+    exotelSubdomain: cfg.exotelSubdomain,
+    vobizPhoneNumber: cfg.vobizPhoneNumber,
+    vobizApiUrl: cfg.vobizApiUrl,
     llmProvider: cfg.llmProvider,
     llmModel: cfg.llmModel,
     voiceProvider: cfg.voiceProvider,
@@ -143,6 +258,9 @@ export async function getSanitizedDashboardSettings() {
     b2Endpoint: cfg.b2Endpoint,
     b2Region: cfg.b2Region,
     b2Bucket: cfg.b2Bucket,
+    telegramChatId: cfg.telegramChatId,
+    notifyEmail: cfg.notifyEmail,
+    autoBlockSpam: cfg.autoBlockSpam,
     secretsMasked,
   };
 }
