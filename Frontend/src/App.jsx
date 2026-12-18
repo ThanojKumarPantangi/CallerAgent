@@ -99,13 +99,13 @@ export default function App() {
       <main className="flex-1 min-w-0">
         <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           <Routes>
-            <Route path="/" element={<Navigate to="/admin" replace />} />
-            <Route path="/admin" element={<DashboardPage />} />
-            <Route path="/admin/calls" element={<CallsPage />} />
-            <Route path="/admin/contacts" element={<ContactsPage />} />
-            <Route path="/admin/settings" element={<SettingsPage />} />
-            <Route path="/admin/guide" element={<GuidePage />} />
-            <Route path="*" element={<Navigate to="/admin" replace />} />
+            <Route path="/" element={<Navigate to="/app" replace />} />
+            <Route path="/app" element={<DashboardPage />} />
+            <Route path="/app/calls" element={<CallsPage />} />
+            <Route path="/app/contacts" element={<ContactsPage />} />
+            <Route path="/app/settings" element={<SettingsPage />} />
+            <Route path="/app/guide" element={<GuidePage />} />
+            <Route path="*" element={<Navigate to="/app" replace />} />
           </Routes>
         </div>
       </main>

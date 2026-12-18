@@ -16,11 +16,11 @@ import { cn } from "@/lib/utils";
 import { useTheme } from "@/lib/theme";
 
 const navItems = [
-  { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/admin/calls", label: "Call History", icon: Phone },
-  { href: "/admin/contacts", label: "Contacts", icon: Users },
-  { href: "/admin/settings", label: "Settings", icon: Settings },
-  { href: "/admin/guide", label: "Setup Guide", icon: BookOpen },
+  { href: "/app", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/app/calls", label: "Call History", icon: Phone },
+  { href: "/app/contacts", label: "Contacts", icon: Users },
+  { href: "/app/settings", label: "Settings", icon: Settings },
+  { href: "/app/guide", label: "Setup Guide", icon: BookOpen },
 ];
 
 function SidebarContent({ onNavigate, onClose }) {
@@ -31,7 +31,7 @@ function SidebarContent({ onNavigate, onClose }) {
   return (
     <div className="flex h-full flex-col bg-white dark:bg-[#0D0F14]">
       <div className="flex items-center justify-between gap-2 px-4 py-3.5 sm:px-5 sm:py-4 border-b border-zinc-200 dark:border-white/[0.07]">
-        <Link to="/admin" onClick={onNavigate} className="flex items-center gap-2.5 min-w-0">
+        <Link to="/app" onClick={onNavigate} className="flex items-center gap-2.5 min-w-0">
           <img
             src="/icon.png"
             alt="CallScreen"
@@ -67,7 +67,7 @@ function SidebarContent({ onNavigate, onClose }) {
         {navItems.map((item) => {
           const isActive =
             pathname === item.href ||
-            (item.href !== "/admin" && pathname.startsWith(item.href));
+            (item.href !== "/app" && pathname.startsWith(item.href));
           return (
             <Link
               key={item.href}
@@ -128,7 +128,7 @@ export function Sidebar() {
           >
             <Menu className="h-5 w-5" />
           </button>
-          <Link to="/admin" className="flex items-center gap-2">
+          <Link to="/app" className="flex items-center gap-2">
             <img src="/icon.png" alt="CallScreen" className="h-6 w-6 rounded-md object-cover" />
             <span className="text-sm font-bold text-zinc-900 dark:text-[#F4F5F7]">CallScreen</span>
           </Link>
