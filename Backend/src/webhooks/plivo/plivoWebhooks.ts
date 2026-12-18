@@ -6,7 +6,7 @@ import {
   getNativeMenuClipUrl,
   handleLanguageSelection,
   handleSpeechTurn,
-} from "../ai/conversationCore.js";
+} from "../shared/callSession.js";
 
 function escapeXml(str: string): string {
   return str
@@ -71,7 +71,7 @@ export function createPlivoLikeRouter(providerPrefix: "/webhooks/plivo" | "/webh
     const digit = String(params.Digits ?? params.digits ?? "1");
     const callSid = String(params.CallUUID ?? params.CallSid ?? params.call_uuid ?? "");
 
-    const { lang, greeting, cfg } = await handleLanguageSelection(
+    const { lang, cfg } = await handleLanguageSelection(
       callSid,
       digit,
       String(params.To ?? params.to ?? "")
@@ -80,29 +80,18 @@ export function createPlivoLikeRouter(providerPrefix: "/webhooks/plivo" | "/webh
       res.type("text/xml").send("<Response><Speak>Assistant not configured.</Speak><Hangup/></Response>");
       return;
     }
-    const baseUrl = cfg.publicUrl.replace(/\/$/, "");
-    const speechAction = escapeXml(
-      `${baseUrl}${providerPrefix}/speech?callSid=${encodeURIComponent(callSid)}`
-    );
-    const completeUrl = escapeXml(
-      `${baseUrl}${providerPrefix}/complete?callSid=${encodeURIComponent(callSid)}`
-    );
 
-    let promptNode = `<Speak>${escapeXml(greeting)}</Speak>`;
-    try {
-      const clipUrl = await createTtsClipUrl(baseUrl, greeting, lang.code, cfg);
-      promptNode = `<Play>${escapeXml(clipUrl)}</Play>`;
-    } catch (err) {
-      console.error(`[${providerPrefix}] TTS greeting failed:`, err);
-    }
+    const wsBase = cfg.publicUrl.replace(/\/$/, "").replace(/^http/i, "ws");
+    const streamUrl = `${wsBase}/ws/plivo-stream?callSid=${encodeURIComponent(callSid)}&lang=${encodeURIComponent(lang.code)}&provider=${providerName}`;
+    const extraHeaders = `callSid=${callSid},lang=${lang.code},provider=${providerName}`;
+    console.log(
+      `[${providerPrefix}] /language sid=${callSid} digit=${digit} lang=${lang.code} -> stream=${streamUrl}`
+    );
 
     const xml = [
       `<?xml version="1.0" encoding="UTF-8"?>`,
       `<Response>`,
-      `  <GetInput inputType="speech" language="${lang.code}" executionTimeout="15" action="${speechAction}" method="POST">`,
-      `    ${promptNode}`,
-      `  </GetInput>`,
-      `  <Redirect method="POST">${completeUrl}</Redirect>`,
+      `  <Stream bidirectional="true" keepCallAlive="true" contentType="audio/x-mulaw;rate=8000" extraHeaders="${escapeXml(extraHeaders)}">${escapeXml(streamUrl)}</Stream>`,
       `</Response>`,
     ].join("\n");
 
@@ -181,4 +170,3 @@ export function createPlivoLikeRouter(providerPrefix: "/webhooks/plivo" | "/webh
 }
 
 export const plivoWebhooksRouter = createPlivoLikeRouter("/webhooks/plivo");
-export const vobizWebhooksRouter = createPlivoLikeRouter("/webhooks/vobiz");
