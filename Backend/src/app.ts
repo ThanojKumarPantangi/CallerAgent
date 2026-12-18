@@ -6,11 +6,12 @@ import helmet from "helmet";
 import { getEnv } from "./config/env.js";
 import { callsRouter } from "./routes/calls.js";
 import { contactsRouter } from "./routes/contacts.js";
-import { exotelWebhooksRouter } from "./routes/exotelWebhooks.js";
 import { healthRouter } from "./routes/health.js";
-import { plivoWebhooksRouter, vobizWebhooksRouter } from "./routes/plivoVobizWebhooks.js";
 import { settingsRouter } from "./routes/settings.js";
-import { webhooksRouter } from "./routes/webhooks.js";
+import { exotelWebhooksRouter } from "./webhooks/exotel/exotelWebhooks.js";
+import { plivoWebhooksRouter } from "./webhooks/plivo/plivoWebhooks.js";
+import { webhooksRouter } from "./webhooks/twilio/twilioWebhooks.js";
+import { vobizWebhooksRouter } from "./webhooks/vobiz/vobizWebhooks.js";
 
 export function createApp() {
   const app = express();

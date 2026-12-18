@@ -1,13 +1,13 @@
 import { Router } from "express";
 import twilio from "twilio";
 import { z } from "zod";
-import { getCallProviderSnapshot } from "../ai/conversationCore.js";
-import { summarizeCallTranscript } from "../ai/llm.js";
 import { getRuntimeConfig } from "../config/runtimeConfig.js";
 import { Call } from "../db/models/Call.js";
 import { Contact } from "../db/models/Contact.js";
+import { summarizeCallTranscript } from "../llms/index.js";
 import { type AuthenticatedRequest, requireAuth } from "../middleware/auth.js";
-import { deleteCallRecording, getRecordingPlaybackUrl } from "../storage/b2Recorder.js";
+import { deleteCallRecording, getRecordingPlaybackUrl } from "../storage/index.js";
+import { getCallProviderSnapshot } from "../webhooks/shared/callSession.js";
 
 const testCallSchema = z.object({
   toNumber: z.string().regex(/^\+[1-9]\d{6,14}$/, "Must be E.164 format (e.g. +919392396486)"),
@@ -341,6 +341,7 @@ callsRouter.get("/", async (req: AuthenticatedRequest, res) => {
       typeof call.recordingEnabled === "boolean"
         ? call.recordingEnabled
         : fallbackSnapshot.recordingEnabled,
+    storageProvider: call.storageProvider || fallbackSnapshot.storageProvider,
     alertChannel: call.alertChannel || fallbackSnapshot.alertChannel,
     alertTargets:
       call.alertChannel !== undefined
@@ -438,6 +439,7 @@ callsRouter.get("/:callSid", async (req: AuthenticatedRequest, res) => {
         typeof call.recordingEnabled === "boolean"
           ? call.recordingEnabled
           : fallbackSnapshot.recordingEnabled,
+      storageProvider: call.storageProvider || fallbackSnapshot.storageProvider,
       alertChannel: call.alertChannel || fallbackSnapshot.alertChannel,
       alertTargets:
         call.alertChannel !== undefined
@@ -456,9 +458,12 @@ callsRouter.get("/:callSid/recording", async (req: AuthenticatedRequest, res) =>
   }
 
   const cfg = await getRuntimeConfig(userId);
-  const url = await getRecordingPlaybackUrl(call.recordingKey, cfg);
+  const effectiveCfg = call.storageProvider
+    ? { ...cfg, storageProvider: call.storageProvider }
+    : cfg;
+  const url = await getRecordingPlaybackUrl(call.recordingKey, effectiveCfg);
   if (!url) {
-    res.status(503).json({ error: "Backblaze B2 is not configured" });
+    res.status(503).json({ error: "Cloud storage is not configured" });
     return;
   }
 
@@ -476,9 +481,12 @@ callsRouter.delete("/:callSid", async (req: AuthenticatedRequest, res) => {
   if (deleted.recordingKey) {
     try {
       const cfg = await getRuntimeConfig(userId);
-      await deleteCallRecording(deleted.recordingKey, cfg);
+      const effectiveCfg = deleted.storageProvider
+        ? { ...cfg, storageProvider: deleted.storageProvider }
+        : cfg;
+      await deleteCallRecording(deleted.recordingKey, effectiveCfg);
     } catch (err) {
-      console.error("[calls] Failed to delete B2 recording:", err);
+      console.error("[calls] Failed to delete cloud recording:", err);
     }
   }
 

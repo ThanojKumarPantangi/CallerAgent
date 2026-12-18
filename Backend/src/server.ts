@@ -2,8 +2,9 @@ import { createServer } from "node:http";
 import { createApp } from "./app.js";
 import { getEnv } from "./config/env.js";
 import { connectDatabase, disconnectDatabase } from "./db/connection.js";
-import { createExotelStreamServer } from "./routes/exotelWebhooks.js";
-import { createTwilioMediaStreamServer } from "./voice/mediaStream.js";
+import { createExotelStreamServer } from "./streams/exotel/exotelStream.js";
+import { createPlivoStreamServer } from "./streams/plivo/plivoStream.js";
+import { createTwilioMediaStreamServer } from "./streams/twilio/twilioStream.js";
 
 async function main(): Promise<void> {
   const env = getEnv();
@@ -14,6 +15,7 @@ async function main(): Promise<void> {
 
   const twilioWss = createTwilioMediaStreamServer();
   const exotelWss = createExotelStreamServer();
+  const plivoWss = createPlivoStreamServer();
 
   httpServer.on("upgrade", (req, socket, head) => {
     const pathname = new URL(req.url ?? "/", "http://localhost").pathname;
@@ -25,6 +27,10 @@ async function main(): Promise<void> {
     } else if (pathname === "/ws/exotel-stream") {
       exotelWss.handleUpgrade(req, socket, head, (ws) => {
         exotelWss.emit("connection", ws, req);
+      });
+    } else if (pathname === "/ws/plivo-stream") {
+      plivoWss.handleUpgrade(req, socket, head, (ws) => {
+        plivoWss.emit("connection", ws, req);
       });
     } else {
       console.warn(`[server] Rejected WS upgrade for unknown path: ${pathname}`);
