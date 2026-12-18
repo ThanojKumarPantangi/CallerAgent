@@ -1,24 +1,24 @@
 import { randomUUID } from "node:crypto";
-import { getCurrentBusyStatus } from "../calendar/googleCalendar.js";
+import { getCurrentBusyStatus } from "../../calendar/google/googleCalendar.js";
 import {
   getLanguageByCode,
   getLanguageByDigit,
   SUPPORTED_LANGUAGES,
   type LanguageOption,
-} from "../config/languages.js";
+} from "../../config/languages.js";
 import {
   getRuntimeConfig,
   resolveUserIdForCall,
   type RuntimeConfig,
-} from "../config/runtimeConfig.js";
-import { Call } from "../db/models/Call.js";
-import { Contact } from "../db/models/Contact.js";
-import type { TelephonyProvider } from "../db/models/Settings.js";
-import { sendCallNotification } from "../notifications/notifier.js";
-import { mulawToPcm, pcmToWav } from "../voice/audioConverter.js";
-import { synthesizeSpeechMulaw } from "../voice/voiceProviders.js";
-import { generateChatReply, summarizeCallTranscript, type ChatMessage } from "./llm.js";
-import { buildAgentSystemPrompt } from "./prompts.js";
+} from "../../config/runtimeConfig.js";
+import { Call } from "../../db/models/Call.js";
+import { Contact } from "../../db/models/Contact.js";
+import type { TelephonyProvider } from "../../db/models/Settings.js";
+import { generateChatReply, summarizeCallTranscript, type ChatMessage } from "../../llms/index.js";
+import { buildAgentSystemPrompt } from "../../llms/prompts.js";
+import { sendCallNotification } from "../../notifications/index.js";
+import { mulawToPcm, pcmToWav } from "../../streams/shared/audioConverter.js";
+import { synthesizeSpeechMulaw } from "../../voice/index.js";
 
 const audioClipCache = new Map<string, Buffer>();
 const nativeMenuClipIds = new Map<string, { id: string; provider: string }>();
@@ -115,6 +115,7 @@ export function getCallProviderSnapshot(
     callSummaryEnabled: cfg.callSummaryEnabled,
     voiceProvider: cfg.voiceProvider,
     recordingEnabled: cfg.recordingEnabled,
+    storageProvider: cfg.storageProvider || "b2",
     alertChannel,
     alertTargets,
   };
