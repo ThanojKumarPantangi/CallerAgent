@@ -13,6 +13,7 @@ import {
 } from "../config/runtimeConfig.js";
 import { Call } from "../db/models/Call.js";
 import { Contact } from "../db/models/Contact.js";
+import type { TelephonyProvider } from "../db/models/Settings.js";
 import { sendCallNotification } from "../notifications/notifier.js";
 import { mulawToPcm, pcmToWav } from "../voice/audioConverter.js";
 import { synthesizeSpeechMulaw } from "../voice/voiceProviders.js";
@@ -71,17 +72,71 @@ export async function getNativeMenuClipUrl(
   }
 }
 
+export function getCallProviderSnapshot(
+  cfg: RuntimeConfig,
+  webhookPathOverride?: string
+) {
+  const baseUrl = cfg.publicUrl ? cfg.publicUrl.replace(/\/$/, "") : "";
+  const defaultPath =
+    cfg.telephonyProvider === "plivo"
+      ? "/webhooks/plivo/incoming"
+      : cfg.telephonyProvider === "vobiz"
+        ? "/webhooks/vobiz/incoming"
+        : cfg.telephonyProvider === "exotel"
+          ? "/webhooks/exotel/incoming"
+          : "/webhooks/voice/incoming";
+  const path = webhookPathOverride || defaultPath;
+  const webhookUrl = baseUrl ? `${baseUrl}${path}` : path;
+  const llmModel =
+    cfg.llmProvider === "gemini"
+      ? cfg.llmModel && cfg.llmModel !== "gpt-4o-mini" && cfg.llmModel !== "gemini-2.5-flash"
+        ? cfg.llmModel
+        : "gemini-3.5-flash-lite"
+      : cfg.llmModel;
+
+  const alertChannel = cfg.alertChannel || "off";
+  const telegramReady = Boolean(cfg.telegramBotToken && cfg.telegramChatId);
+  const emailReady = Boolean(cfg.resendApiKey && cfg.notifyEmail);
+  const alertTargets: string[] = [];
+  if (alertChannel !== "off") {
+    if ((alertChannel === "all" || alertChannel === "telegram") && telegramReady) {
+      alertTargets.push("telegram");
+    }
+    if ((alertChannel === "all" || alertChannel === "email") && emailReady) {
+      alertTargets.push("email");
+    }
+  }
+
+  return {
+    telephonyProvider: cfg.telephonyProvider,
+    webhookUrl,
+    llmProvider: cfg.llmProvider,
+    llmModel,
+    voiceProvider: cfg.voiceProvider,
+    recordingEnabled: cfg.recordingEnabled,
+    alertChannel,
+    alertTargets,
+  };
+}
+
 export async function checkAndInitIncomingCall(
   callSid: string,
   fromNumber: string,
-  toNumber: string
-): Promise<{ blocked: boolean; cfg: RuntimeConfig | null }> {
+  toNumber: string,
+  expectedProvider?: TelephonyProvider
+): Promise<{ blocked: boolean; inactiveProvider?: boolean; cfg: RuntimeConfig | null }> {
   const userId = await resolveUserIdForCall(toNumber, callSid);
   if (!userId) {
     return { blocked: false, cfg: null };
   }
 
   const cfg = await getRuntimeConfig(userId);
+  if (expectedProvider && cfg.telephonyProvider !== expectedProvider) {
+    console.log(
+      `[conversation] Ignoring ${expectedProvider} webhook (active provider is ${cfg.telephonyProvider})`
+    );
+    return { blocked: false, inactiveProvider: true, cfg };
+  }
 
   if (fromNumber) {
     const contact = await Contact.findOne({ userId, phoneNumber: fromNumber }).lean();
@@ -89,7 +144,15 @@ export async function checkAndInitIncomingCall(
       if (callSid) {
         await Call.findOneAndUpdate(
           { callSid },
-          { userId, callSid, fromNumber, toNumber, status: "blocked", endedAt: new Date() },
+          {
+            userId,
+            callSid,
+            fromNumber,
+            toNumber,
+            status: "blocked",
+            ...getCallProviderSnapshot(cfg),
+            endedAt: new Date(),
+          },
           { upsert: true }
         );
       }
@@ -106,6 +169,7 @@ export async function checkAndInitIncomingCall(
         fromNumber,
         toNumber,
         status: "language_selection",
+        ...getCallProviderSnapshot(cfg),
         startedAt: new Date(),
       },
       { upsert: true }
@@ -279,12 +343,14 @@ export async function handleSpeechTurn(
       }
     );
 
-    void summarizeCallTranscript(transcript, cfg)
-      .then(async ({ summary, urgency, isSpam }) => {
-        await Call.findOneAndUpdate({ callSid }, { summary, urgency, isSpam });
-        await handleAutoSpamBlock(userId, callDoc?.fromNumber, isSpam, cfg);
-      })
-      .catch((err) => console.error("[conversation] Background summary failed:", err));
+    if (cfg.callSummaryEnabled) {
+      void summarizeCallTranscript(transcript, cfg)
+        .then(async ({ summary, urgency, isSpam }) => {
+          await Call.findOneAndUpdate({ callSid }, { summary, urgency, isSpam });
+          await handleAutoSpamBlock(userId, callDoc?.fromNumber, isSpam, cfg);
+        })
+        .catch((err) => console.error("[conversation] Background summary failed:", err));
+    }
   }
 
   return { reply, lang, shouldHangup: false, llmMs, cfg };
@@ -292,23 +358,59 @@ export async function handleSpeechTurn(
 
 export async function completeCallSession(callSid: string): Promise<void> {
   if (!callSid) return;
+  const endedAt = new Date();
   const updated = await Call.findOneAndUpdate(
     { callSid, status: { $in: ["ringing", "language_selection", "active"] } },
-    { status: "completed", endedAt: new Date() },
+    { status: "completed", endedAt },
     { new: true }
   );
 
-  if (updated && updated.transcript.length > 0) {
-    const cfg = await getRuntimeConfig(updated.userId);
+  if (!updated) return;
+
+  const cfg = await getRuntimeConfig(updated.userId);
+  let summary = updated.summary;
+  let urgency = updated.urgency;
+  let isSpam = updated.isSpam;
+  let durationSeconds = updated.durationSeconds;
+
+  if (durationSeconds === 0 && updated.startedAt && updated.transcript.length > 0) {
+    durationSeconds = Math.max(1, Math.round((endedAt.getTime() - new Date(updated.startedAt).getTime()) / 1000));
+  }
+
+  if (!summary && cfg.callSummaryEnabled) {
+    if (updated.transcript.length > 0) {
+      const result = await summarizeCallTranscript(updated.transcript, cfg);
+      summary = result.summary;
+      urgency = result.urgency;
+      isSpam = result.isSpam;
+    } else {
+      summary = "Caller hung up without leaving a message.";
+    }
+  }
+
+  await Call.updateOne(
+    { _id: updated._id },
+    {
+      $set: {
+        summary,
+        urgency,
+        isSpam,
+        durationSeconds,
+        ...(updated.telephonyProvider ? {} : getCallProviderSnapshot(cfg)),
+      },
+    }
+  );
+
+  if (updated.transcript.length > 0) {
     const lang = getLanguageByCode(updated.language);
     void sendCallNotification({
       cfg,
       fromNumber: updated.fromNumber,
       languageName: lang.name,
-      summary: updated.summary || "Call completed.",
-      urgency: updated.urgency,
-      isSpam: updated.isSpam,
-      durationSeconds: updated.durationSeconds,
+      summary: summary || "Call completed.",
+      urgency,
+      isSpam,
+      durationSeconds,
     });
   }
 }
