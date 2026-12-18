@@ -1,289 +1,298 @@
-# CallScreen
+# CallerAgent (CallScreen AI)
 
-> **Alpha -- not yet tested with live calls.** The core architecture, API surface, and test suite are in place but this project has not been validated in a real-world telephony environment. Expect breaking changes, missing edge-case handling, and incomplete integrations. Contributions and issue reports are welcome.
+**CallerAgent** is a personal, answer-only AI call-answering and screening application. When you miss or decline a phone call, conditional call forwarding routes the caller to your virtual number. Your AI agent greets the caller in their language, holds a natural conversation within your configured time and turn limits, checks your Google Calendar availability, filters spam, optionally saves the recording to private Backblaze B2 storage, and sends an instant summary to your Telegram or email.
 
-An open-source, self-hosted AI call screening and filtering system that blocks nuisance calls, robocalls, phone scams, and telemarketers before they ever ring your phone. Designed for landlines and VoIP lines -- especially for protecting elderly and vulnerable users who are disproportionately targeted by phone fraud.
+> **Answer-only by design:** CallerAgent never places unsolicited callbacks to your personal phone. It only answers forwarded calls when you are busy or unavailable.
 
-CallScreen intercepts incoming calls via Twilio, automatically identifies known contacts, rejects blocked numbers, screens unknown callers with an AI-powered answering service, and forwards approved calls to your real phone, SIP extension, or multiple devices simultaneously.
+---
 
-## Why CallScreen
+## Why This Architecture?
 
-Millions of unwanted calls reach landlines every day -- spam, scams, spoofed numbers, and aggressive telemarketers. The people most harmed are often the least equipped to deal with them: elderly parents, grandparents, and anyone who still depends on a landline as their primary phone.
+Instead of paying Twilio per-turn speech recognition (`<Gather input="speech">`) fees on every conversational turn, **CallerAgent** uses **Twilio WebSocket Media Streams (`/ws/media-stream`)**:
 
-Existing solutions (carrier-level blocking, Nomorobo, call-blocking devices) catch some robocalls but miss live-caller scams, spoofed local numbers, and social engineering attacks. CallScreen takes a different approach:
+- **Twilio (or Plivo / Exotel / Vobiz)** acts strictly as the **Phone Line** (free DTMF `1–6` keypad menu, then raw audio streaming).
+- **Your Voice Provider** (Sarvam AI, Google Cloud Speech, or Deepgram + ElevenLabs) acts as both **Ears (STT)** and **Mouth (TTS)**.
+- **Your LLM** (Google Gemini, OpenAI, or Anthropic Claude) acts as the **Brain** (conversation, calendar awareness, summary, and spam detection).
 
-- **Intercept everything.** Every call passes through screening before reaching the phone.
-- **Whitelist the people who matter.** Known contacts ring through instantly with zero delay.
-- **Screen the rest.** Unknown callers hear an automated greeting and must press a button or speak to a live AI to prove they're human and state their purpose.
-- **Block the bad actors.** Blocked numbers, community-reported spam, and low-trust callers are silently rejected.
-- **Notify the caretaker.** Family members or caregivers get real-time alerts and daily digests about who called, what they wanted, and whether anything needs attention.
+---
 
-The result: the phone only rings for calls that should ring.
+## System Architecture
 
-## How It Works
+```mermaid
+flowchart LR
+    Caller["Caller"] -->|"Busy / No Answer (*61* / *67*)"| Carrier["Mobile Carrier"]
+    Carrier --> Tel["Telephony Provider\n(Twilio / Plivo / Exotel / Vobiz)"]
 
+    subgraph Server["Backend (Node.js + Express + WebSocket :8000)"]
+        Hook["Webhook Router\n(/webhooks/*)"]
+        Stream["Media Stream WS\n(/ws/media-stream, /ws/exotel-stream)"]
+        VAD["RMS Silence VAD &\nDurationGuard"]
+        AI["LLM & Prompt Engine\n(Gemini / OpenAI / Claude)"]
+        Voice["Voice Engine\n(Sarvam / Google / Deepgram + ElevenLabs)"]
+        Vault["AES-256-GCM\nKey Vault"]
+    end
+
+    Tel -->|"POST /webhooks/voice/incoming"| Hook
+    Tel <-->|"wss:// 8kHz mu-law Audio"| Stream
+    Stream --> VAD
+    VAD --> Voice
+    VAD --> AI
+
+    AI -->|"Busy Check"| Cal["Google Calendar (.ics)"]
+    Stream -->|"Calls, Contacts, Encrypted Settings"| Mongo[("MongoDB")]
+    Stream -->|"WAV Recording"| B2["Backblaze B2 (Private S3)"]
+    Stream -->|"Instant Summary & Urgency"| Notify["Telegram Bot / Resend Email"]
+
+    Owner["Owner Dashboard"] -->|"Clerk Auth + REST (/api/v1/*)"| Web["React + Vite + Tailwind\n(:5173 / :3000)"]
+    Web --> Server
 ```
-Incoming Call → Twilio → CallScreen → Triage
-                                        ├── Whitelist → Forward to phone
-                                        ├── Blocklist → Reject
-                                        └── Unknown → Screen (DTMF / AI)
-                                                        ├── Press 1 → Forward
-                                                        └── Press 2 → Voicemail
+
+---
+
+## Live Call Workflow
+
+```mermaid
+sequenceDiagram
+    participant C as Caller
+    participant T as Twilio (Phone Line)
+    participant H as /webhooks/voice/*
+    participant W as /ws/media-stream
+    participant V as Voice Provider (STT/TTS)
+    participant L as LLM (Brain)
+    participant D as MongoDB / B2 / Telegram
+
+    C->>T: Calls owner (forwarded on busy/no-answer)
+    T->>H: POST /webhooks/voice/incoming
+    H->>D: Resolve owner by To number & check Contact blocklist
+    alt Caller is in Blocklist
+        H-->>T: <Reject reason="rejected" />
+    else Caller is allowed
+        H-->>T: <Gather numDigits="1"> (6-language menu)
+        C->>T: Presses 1-6 (defaults to 1 after 8s)
+        T->>H: POST /webhooks/voice/language
+        H->>D: Save chosen language, status="active"
+        H-->>T: <Connect><Stream url="wss://<publicUrl>/ws/media-stream" />
+        T->>W: WS "start" (callSid, lang)
+        W->>D: Load Settings, Contact notes & Calendar busy status
+        W->>V: Synthesize greeting (TTS)
+        V-->>W: 8kHz mu-law audio
+        W-->>T: Stream greeting to caller
+
+        loop Conversation Turns (guarded by maxTurns & maxCallDurationSec)
+            C->>T: Speaks
+            T->>W: WS "media" (base64 mu-law audio)
+            Note over W: RMS silence detection (750ms hangover) captures utterance
+            W->>V: transcribeAudio (STT)
+            V-->>W: Caller text
+            W->>L: generateChatReply (system prompt + last 10 turns)
+            L-->>W: Assistant reply
+            W->>V: synthesizeSpeechMulaw (TTS)
+            V-->>W: 8kHz mu-law audio
+            W-->>T: Stream reply to caller
+        end
+
+        T->>W: WS "stop" / close
+        W->>L: summarizeCallTranscript -> summary, urgency, isSpam
+        W->>D: Save Call, upload WAV to B2, auto-block spam, send Telegram/Email
+    end
 ```
 
-1. **Port your number** (or set up call forwarding) to a Twilio phone number
-2. **CallScreen intercepts** every incoming call and checks your contact lists
-3. **Known callers** ring through immediately; blocked callers get rejected
-4. **Unknown callers** hear a screening prompt and press 1 to connect or 2 to leave a message
-5. **Approved calls forward** to your real phone number, SIP endpoint (UniFi Talk, FreePBX), or ring multiple devices at once
+---
 
-## Features
+## Folder Structure
 
-### Call Filtering and Blocking
-- **Whitelist/blocklist** with instant triage -- zero-delay forwarding for known contacts
-- **STIR/SHAKEN attestation** for caller ID verification and spoof detection
-- **Number intelligence** via Twilio Lookup v2 -- carrier name, CNAM, line type (mobile/landline/VoIP)
-- **Community spam reporting** -- crowdsourced database of known scam and nuisance numbers
-- **Composite trust scoring** combining STIR/SHAKEN, carrier data, call patterns, and community reports
-- **Emergency callback passthrough** -- 911 and emergency service callbacks always ring through immediately
+```text
+CallerAgent/
+├── Backend/
+│   ├── src/
+│   │   ├── ai/
+│   │   │   ├── conversationCore.ts      # Shared call init, language menu & HTTPS turn helpers
+│   │   │   ├── llm.ts                   # Gemini, OpenAI & Anthropic clients + call summarizer
+│   │   │   └── prompts.ts               # System prompt builder (language, calendar, instructions)
+│   │   ├── calendar/
+│   │   │   └── googleCalendar.ts        # Private iCal (.ics) busy-status checker
+│   │   ├── config/
+│   │   │   ├── env.ts                   # Zod-validated environment variables
+│   │   │   ├── languages.ts             # 6 Indian languages (en-IN, hi-IN, te-IN, ta-IN, kn-IN, ml-IN)
+│   │   │   └── runtimeConfig.ts         # Per-user decrypted runtime config loader
+│   │   ├── db/
+│   │   │   ├── connection.ts            # MongoDB / Mongoose connection
+│   │   │   └── models/
+│   │   │       ├── Call.ts              # Call logs, transcripts, urgency, spam & B2 recordingKey
+│   │   │       ├── Contact.ts           # VIP, Known & Blocklist contacts
+│   │   │       └── Settings.ts          # Encrypted provider keys & agent limits
+│   │   ├── middleware/
+│   │   │   ├── auth.ts                  # Clerk JWT verification
+│   │   │   └── twilioSignature.ts       # X-Twilio-Signature webhook validator
+│   │   ├── notifications/
+│   │   │   └── notifier.ts              # Telegram Bot & Resend Email alerts
+│   │   ├── routes/
+│   │   │   ├── calls.ts                 # /api/v1/calls (list, detail, resolve, block, test-call, recording)
+│   │   │   ├── contacts.ts              # /api/v1/contacts (CRUD)
+│   │   │   ├── exotelWebhooks.ts        # Exotel Voicebot WebSocket handler
+│   │   │   ├── health.ts                # /api/v1/health
+│   │   │   ├── plivoVobizWebhooks.ts    # Plivo & Vobiz XML/JSON webhook handlers
+│   │   │   ├── settings.ts              # /api/v1/settings (read masked, update encrypted)
+│   │   │   └── webhooks.ts              # Twilio /webhooks/voice/incoming & /language (<Connect><Stream>)
+│   │   ├── storage/
+│   │   │   └── b2Recorder.ts            # Backblaze B2 S3 WAV upload & presigned URLs
+│   │   ├── utils/
+│   │   │   └── crypto.ts                # AES-256-GCM encrypt/decrypt helpers
+│   │   ├── voice/
+│   │   │   ├── audioConverter.ts        # mu-law <-> PCM <-> WAV converters
+│   │   │   ├── durationGuard.ts         # Wrap-up warning & hard call cutoff timers
+│   │   │   ├── mediaStream.ts           # Twilio /ws/media-stream WS server (VAD + STT/LLM/TTS)
+│   │   │   └── voiceProviders.ts        # Sarvam AI, Google Cloud Speech, Deepgram & ElevenLabs
+│   │   ├── app.ts                       # Express app, Helmet, CORS & rate limiting
+│   │   └── server.ts                    # HTTP + WebSocket upgrade server (:8000)
+│   ├── .env.example
+│   └── package.json
+├── Frontend/
+│   ├── public/
+│   │   ├── Home.png
+│   │   └── icon.png
+│   ├── src/
+│   │   ├── components/
+│   │   │   ├── dashboard/
+│   │   │   │   ├── recent-calls.jsx     # Latest 10 calls table
+│   │   │   │   └── stat-card.jsx        # Metric card with semantic accents
+│   │   │   ├── layout/
+│   │   │   │   └── sidebar.jsx          # Desktop left rail & mobile slide-over drawer
+│   │   │   └── ui/
+│   │   │       ├── badge.jsx
+│   │   │       ├── button.jsx
+│   │   │       ├── card.jsx
+│   │   │       ├── input.jsx
+│   │   │       └── table.jsx
+│   │   ├── lib/
+│   │   │   ├── api.js                   # Axios client (15s timeout + Clerk token interceptor)
+│   │   │   ├── theme.jsx                # Dark-first ThemeProvider
+│   │   │   └── utils.js                 # Phone, duration, date & badge helpers
+│   │   ├── pages/
+│   │   │   ├── CallsPage.jsx            # Call history, test call, filters & transcript inspector
+│   │   │   ├── ContactsPage.jsx         # VIP / Known / Blocklist manager
+│   │   │   ├── DashboardPage.jsx        # Overview stats & recent calls
+│   │   │   ├── GuidePage.jsx            # Interactive Setup Guide with provider tabs & copy snippets
+│   │   │   ├── HomePage.jsx             # Public landing page
+│   │   │   └── SettingsPage.jsx         # Section-navigable encrypted settings form
+│   │   ├── App.jsx
+│   │   ├── index.css
+│   │   └── main.jsx
+│   ├── .env.example
+│   ├── index.html
+│   └── package.json
+├── docker/
+│   ├── .env.example
+│   ├── Dockerfile.backend
+│   ├── Dockerfile.frontend
+│   └── docker-compose.yml
+└── README.md
+```
 
-### AI-Powered Answering and Screening
-- **AI voice screening** -- conversational agent answers unknown calls, asks the caller's name and purpose, and decides whether to connect or take a message
-- **Customizable AI personas** -- configure the screening agent's personality and strictness level
-- **LLM-backed intent classification** -- uses Claude, GPT, or any LiteLLM-compatible model to assess caller intent
-- **Speech-to-text and text-to-speech** -- real-time voice pipeline with Deepgram STT and ElevenLabs TTS
-- **DTMF fallback** -- callers can always press 1 to connect or 2 for voicemail, even without AI screening
+---
 
-### Call Forwarding and Routing
-- **Configurable forwarding** -- forward approved calls to a PSTN phone number, SIP URI, or multiple endpoints
-- **SIP integration** -- direct forwarding to VoIP systems (UniFi Talk, FreePBX, Asterisk, any SIP PBX)
-- **Simultaneous ring** -- ring your cell phone, desk phone, and SIP extension at once; first pickup wins
-- **Per-user settings** -- each protected user can have their own forwarding rules, greeting, and screening strictness
-- **Quiet hours** -- timezone-aware scheduling to suppress non-emergency calls overnight
+## Supported Providers & Languages
 
-### Notifications and Caretaker Support
-- **Multi-channel notifications** -- call alerts via email, SMS, Telegram, or Discord
-- **Caretaker mode** -- forward call summaries and voicemail transcripts to a family member or caregiver
-- **Daily digests** -- scheduled summary of all calls, screened callers, and blocked attempts
-- **Voicemail** with encrypted recording storage and background transcription
+### 6 Indian Languages (Keypad `1–6`)
+| Key | Language | Code |
+| :--- | :--- | :--- |
+| `1` | English | `en-IN` |
+| `2` | Hindi (हिन्दी) | `hi-IN` |
+| `3` | Telugu (తెలుగు) | `te-IN` |
+| `4` | Tamil (தமிழ்) | `ta-IN` |
+| `5` | Kannada (ಕನ್ನಡ) | `kn-IN` |
+| `6` | Malayalam (മലയാളം) | `ml-IN` |
 
-### Self-Hosted and Extensible
-- **Fully self-hosted** -- runs on your own server, no third-party call data collection
-- **Docker Compose deployment** -- single command to start all 6 services
-- **REST API** with JWT authentication and role-based access control
-- **Real-time WebSocket** media streaming for voice AI integration
-- **MCP server** for tool-use integration with AI assistants (Claude Desktop, etc.)
+### Configurable Providers (Stored Encrypted per User)
+- **Telephony:** Twilio, Plivo, Exotel (India `+91`), Vobiz
+- **AI / LLM:** Google Gemini (`gemini-3.5-flash-lite`), OpenAI (`gpt-4o-mini`, `gpt-4o`), Anthropic (`claude-sonnet-4-20250514`)
+- **Voice (STT & TTS):** Sarvam AI (`saaras:v3` + `bulbul:v3`), Google Cloud Speech, Deepgram (`nova-2`) + ElevenLabs (`eleven_flash_v2_5`)
+- **Recording:** Backblaze B2 (S3-compatible private bucket with presigned playback URLs)
+- **Alerts:** Telegram Bot (`sendMessage`) and Email via Resend
+- **Calendar:** Google Calendar private `.ics` URL
 
-## Quick Start
+---
 
-> **Status: Alpha.** The steps below will deploy CallScreen, but live telephony integration has not yet been validated end-to-end. Start with a Twilio trial account for testing.
+## Web Console (Frontend)
 
-### Prerequisites
+The React + Vite + Tailwind CSS v4 frontend features a dark-first console (`#090A0F` canvas, `#11131A` surfaces, Teal `#14B8A6` accents) with light-mode toggle and mobile drawer navigation:
 
-- Docker & Docker Compose
-- A [Twilio account](https://www.twilio.com/) with a phone number
-- A domain with HTTPS (for Twilio webhooks)
+- **Landing Page (`/`):** Product overview, 6-language keypad showcase, and 3-step call flow.
+- **Dashboard (`/admin`):** Live metrics for total calls, AI-answered calls, high-urgency calls, blocked spam, and recent call activity.
+- **Call History (`/admin/calls`):** Place an outbound **Test AI Call**, filter by status (`All`, `Unresolved`, `High urgency`, `Spam`) or language, mark calls resolved, block callers, play Backblaze B2 audio recordings, and inspect full turn-by-turn transcripts in a master-detail view.
+- **Contacts (`/admin/contacts`):** Manage `VIP`, `Known`, and `Blocklist` callers with country-code support.
+- **Settings (`/admin/settings`):** Section-navigable form for identity, call duration/turn limits, provider credentials (with masked secret indicators), recording, alerts, calendar, and custom instructions.
+- **Setup Guide (`/admin/guide`):** Step-by-step interactive guide with provider tabs and one-click copyable webhook URLs and GSM codes.
 
-### 1. Clone and configure
+---
 
+## API & WebSocket Reference
+
+### Authenticated REST API (`/api/v1/*`, Clerk Bearer Token)
+- `GET /api/v1/health` — Public health check
+- `GET /api/v1/calls` — List calls (supports `limit`, `resolved`, `urgency`, `spam`, `language`)
+- `GET /api/v1/calls/:callSid` — Fetch call details and transcript
+- `GET /api/v1/calls/:callSid/recording` — Generate presigned Backblaze B2 recording URL
+- `PATCH /api/v1/calls/:callSid/resolve` — Mark call resolved/unresolved
+- `POST /api/v1/calls/:callSid/block` — Block caller and add to Contact blocklist
+- `DELETE /api/v1/calls/:callSid` — Delete call record
+- `POST /api/v1/calls/test-call` — Trigger a test call via your saved telephony provider
+- `GET /api/v1/contacts`, `POST /api/v1/contacts`, `DELETE /api/v1/contacts/:phoneNumber` — Manage contacts
+- `GET /api/v1/settings`, `PATCH /api/v1/settings` — Read masked settings & update encrypted keys
+
+### Telephony Webhooks & WebSockets
+- `POST /webhooks/voice/incoming` — Twilio inbound call & DTMF menu
+- `POST /webhooks/voice/language` — Twilio language selection & `<Connect><Stream>` handoff
+- `WS /ws/media-stream` — Twilio bidirectional 8kHz mu-law WebSocket stream
+- `POST /webhooks/plivo/incoming` — Plivo inbound & speech turns
+- `POST /webhooks/vobiz/incoming` — Vobiz inbound & speech turns
+- `WS /ws/exotel-stream` — Exotel Voicebot bidirectional WebSocket stream
+
+---
+
+## Running Locally
+
+### 1. Backend (`Node.js 20+`)
 ```bash
-git clone https://github.com/salishforge/callscreen.git
-cd callscreen
-cp docker/.env.example docker/.env
+cd Backend
+cp .env.example .env
+npm install
+npm run dev
 ```
+Required in `Backend/.env`:
+- `PORT=8000`
+- `MONGODB_URI=mongodb://127.0.0.1:27017/callscreen`
+- `ENCRYPTION_KEY=<64-char-hex-or-strong-passphrase>`
+- `CLERK_PUBLISHABLE_KEY=<your-clerk-publishable-key>`
+- `CLERK_SECRET_KEY=<your-clerk-secret-key>`
 
-Edit `docker/.env` with your Twilio credentials and forwarding destination. See the [Forwarding Configuration](#forwarding-configuration) section for setup scenarios.
+### 2. Frontend
+```bash
+cd Frontend
+cp .env.example .env
+npm install
+npm run dev
+```
+Required in `Frontend/.env`:
+- `VITE_API_URL=http://localhost:8000`
+- `VITE_CLERK_PUBLISHABLE_KEY=<your-clerk-publishable-key>`
 
-### 2. Start services
-
+### 3. Docker Compose
 ```bash
 cd docker
-docker compose up -d
+cp .env.example .env
+# Set ENCRYPTION_KEY, CLERK_PUBLISHABLE_KEY, CLERK_SECRET_KEY, VITE_API_URL, VITE_CLERK_PUBLISHABLE_KEY
+docker compose up --build
 ```
+Services: Frontend on `:3000`, Backend on `:8000`, MongoDB on `:27017`.
 
-This starts 6 services: backend (FastAPI), celery-worker, celery-beat, PostgreSQL, Redis, and MinIO.
+---
 
-### 3. Configure Twilio webhooks
+## Connecting Your Phone
 
-Point your Twilio phone number's webhooks to your domain:
-
-| Webhook | URL | Method |
-|---------|-----|--------|
-| Voice Incoming | `https://your-domain.com/api/v1/webhooks/voice/incoming` | POST |
-| Voice Fallback | `https://your-domain.com/api/v1/webhooks/voice/fallback` | POST |
-| Status Callback | `https://your-domain.com/api/v1/webhooks/voice/status` | POST |
-
-### 4. Verify
-
-```bash
-curl https://your-domain.com/ready
-# {"status":"ok","version":"0.1.0","database":"ok","redis":"ok"}
-```
-
-## Forwarding Configuration
-
-CallScreen supports three forwarding modes, configurable per-user via the API or globally via environment variables.
-
-### Scenario A: Ported Number + Private Line
-
-Port your public number to Twilio. CallScreen screens calls and forwards approved ones to your private (unpublished) number.
-
-```env
-CALLSCREEN_FORWARD_NUMBER=+15551234567
-```
-
-### Scenario B: SIP / VoIP (UniFi Talk, FreePBX, Asterisk)
-
-Forward calls directly to a SIP endpoint. Requires your PBX to be reachable from Twilio (public IP, VPN, or Twilio SIP Domain).
-
-```env
-CALLSCREEN_FORWARD_SIP_URI=sip:100@your-pbx.example.com
-```
-
-### Scenario C: Simultaneous Ring
-
-Ring your cell phone, desk phone, and SIP extension at the same time. First device to pick up wins.
-
-```env
-CALLSCREEN_FORWARD_NUMBER=+15551234567
-CALLSCREEN_SIMULTANEOUS_RING=+15559876543,+15558765432
-CALLSCREEN_FORWARD_SIP_URI=sip:100@your-pbx.example.com
-```
-
-### Per-User Configuration (API)
-
-Each user can override the global forwarding config:
-
-```bash
-curl -X PUT https://your-domain.com/api/v1/settings \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "forward_mode": "simultaneous",
-    "forward_phone_number": "+15551234567",
-    "forward_sip_uri": "sip:100@pbx.local",
-    "simultaneous_ring_numbers": "+15559876543",
-    "forward_timeout": 30
-  }'
-```
-
-| Mode | Behavior |
-|------|----------|
-| `phone` | Forward to a single PSTN number |
-| `sip` | Forward to a SIP URI |
-| `simultaneous` | Ring all configured endpoints at once |
-
-## Architecture
-
-```
-┌─────────────┐     ┌──────────────────────────────────────┐
-│   Twilio     │────▶│  FastAPI Backend (port 8000)          │
-│   Webhooks   │◀────│  ├── /api/v1/webhooks/voice/*        │
-└─────────────┘     │  ├── /api/v1/{auth,contacts,calls}   │
-                    │  ├── /api/v1/settings                 │
-                    │  └── /ws/media-stream                 │
-                    └──────┬────────────┬──────────────────┘
-                           │            │
-                    ┌──────▼──┐  ┌──────▼──────┐
-                    │ Postgres │  │    Redis     │
-                    │ (data)   │  │ (call state, │
-                    └──────────┘  │  sessions)   │
-                                  └──────────────┘
-                    ┌─────────────────────────────┐
-                    │  Celery Workers              │
-                    │  ├── Recording processing    │
-                    │  ├── Number intelligence     │
-                    │  └── Daily digest scheduler  │
-                    └─────────────────────────────┘
-                    ┌─────────────────────────────┐
-                    │  MinIO (S3-compatible)       │
-                    │  └── Encrypted recordings    │
-                    └─────────────────────────────┘
-```
-
-## Tech Stack
-
-| Layer | Technology |
-|-------|-----------|
-| API | FastAPI, Pydantic v2, SQLAlchemy 2.0 (async) |
-| Database | PostgreSQL 16, Redis 7 |
-| Task Queue | Celery with Redis broker |
-| Telephony | Twilio Voice, TwiML, Lookup v2 |
-| AI | LiteLLM (Anthropic Claude, OpenAI), Deepgram STT, ElevenLabs TTS |
-| Storage | MinIO / S3 with AES-256-GCM encryption |
-| Auth | JWT (access + refresh), bcrypt, RBAC (admin/caretaker/user) |
-| Deployment | Docker Compose, nginx reverse proxy |
-
-## API Documentation
-
-When running in development mode, interactive API docs are available at:
-
-- Swagger UI: `http://localhost:8000/docs`
-- ReDoc: `http://localhost:8000/redoc`
-
-## Development
-
-### Running Tests
-
-```bash
-cd backend
-pip install -e ".[dev]"
-python -m pytest tests/ -v
-```
-
-444 tests covering TwiML generation, call state machine, forwarding logic, intelligence scoring, AI personas, messaging adapters, and security validators.
-
-### Project Structure
-
-```
-backend/
-  src/callscreen/
-    api/v1/          # REST endpoints (auth, contacts, calls, settings, webhooks)
-    api/ws/          # WebSocket media stream
-    ai/              # LLM integration, persona engine, screening prompts
-    core/            # Call state machine, TwiML builders, recording, screening
-    intelligence/    # Trust scoring, STIR/SHAKEN, Twilio Lookup, community reports
-    messaging/       # Multi-channel delivery (email, SMS, Telegram, Discord)
-    models/          # SQLAlchemy models
-    schemas/         # Pydantic request/response schemas
-    security/        # Auth, CORS, CSP, input validation, Twilio signature verification
-    voice/           # STT/TTS providers, audio conversion, session management
-    tasks/           # Celery tasks and scheduled jobs
-    mcp/             # Model Context Protocol server
-  tests/
-    unit/            # 400+ unit tests
-    integration/     # API integration tests
-docker/
-  docker-compose.yml      # Development stack (6 services)
-  docker-compose.prod.yml # Production with Traefik
-  Dockerfile.backend
-  Dockerfile.celery
-  Dockerfile.frontend
-  .env.example
-```
-
-## Project Status
-
-This is an **alpha-stage** project. The following is implemented and unit-tested but not yet validated with live telephony:
-
-| Component | Status |
-|-----------|--------|
-| Call triage (whitelist/blocklist/screen) | Built, unit-tested |
-| TwiML generation and webhook handlers | Built, unit-tested |
-| Configurable forwarding (phone/SIP/simultaneous) | Built, unit-tested |
-| Number intelligence and trust scoring | Built, unit-tested |
-| AI persona screening engine | Built, unit-tested |
-| Voice pipeline (STT/TTS/WebSocket) | Built, unit-tested |
-| Multi-channel messaging and notifications | Built, unit-tested |
-| Caretaker forking and daily digests | Built, unit-tested |
-| Docker Compose deployment | Built, runs locally |
-| End-to-end live call testing | **Not yet done** |
-| Frontend dashboard | Scaffold only |
-| Alembic database migrations | Not yet generated |
-| Production hardening and load testing | Not yet done |
-
-Contributions, testing, and feedback are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## License
-
-MIT License. See [LICENSE](LICENSE) for details.
+1. Expose your backend over `https://` / `wss://` (e.g., ngrok, Cloudflare Tunnel, or a cloud host) and save it as **Public Backend URL** in **Settings**.
+2. Configure your telephony webhook (`<Public-URL>/webhooks/voice/incoming` for Twilio).
+3. Dial conditional call forwarding on your mobile phone:
+   - **Forward when unanswered:** `*61*<Your-Virtual-Number>#`
+   - **Forward when busy / declined:** `*67*<Your-Virtual-Number>#`
+   - **Disable forwarding:** `#61#` and `#67#`

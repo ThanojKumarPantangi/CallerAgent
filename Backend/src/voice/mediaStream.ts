@@ -2,10 +2,12 @@ import { WebSocket, WebSocketServer } from "ws";
 import twilio from "twilio";
 import { generateChatReply, summarizeCallTranscript, type ChatMessage } from "../ai/llm.js";
 import { buildAgentSystemPrompt } from "../ai/prompts.js";
+import { getCurrentBusyStatus } from "../calendar/googleCalendar.js";
 import { getRuntimeConfig, resolveUserIdForCall, type RuntimeConfig } from "../config/runtimeConfig.js";
 import { DEFAULT_LANGUAGE, getLanguageByCode, type LanguageOption } from "../config/languages.js";
 import { Call, type TranscriptEntry } from "../db/models/Call.js";
 import { Contact } from "../db/models/Contact.js";
+import { sendCallNotification } from "../notifications/notifier.js";
 import { uploadCallRecording } from "../storage/b2Recorder.js";
 import { mulawToPcm } from "./audioConverter.js";
 import { DurationGuard } from "./durationGuard.js";
@@ -69,6 +71,8 @@ export function createTwilioMediaStreamServer(): WebSocketServer {
     let maxTurns = 10;
     let callerName: string | undefined;
     let callerNotes: string | undefined;
+    let callerNumber = "";
+    let calendarStatus: string | null = null;
     let wrappingUp = false;
     let endedByCutoff = false;
     let finalized = false;
@@ -106,7 +110,7 @@ export function createTwilioMediaStreamServer(): WebSocketServer {
 
       if (!callSid || !activeCfg) return;
       const durationSeconds = Math.round((Date.now() - startedAt) / 1000);
-      const { summary, urgency } = await summarizeCallTranscript(transcript, activeCfg);
+      const { summary, urgency, isSpam } = await summarizeCallTranscript(transcript, activeCfg);
 
       let recordingKey = "";
       if (recordingEnabled && recordingChunks.length > 0) {
@@ -127,10 +131,36 @@ export function createTwilioMediaStreamServer(): WebSocketServer {
           transcript,
           summary,
           urgency,
+          isSpam,
           ...(recordingKey ? { recordingKey } : {}),
           endedAt: new Date(),
         }
       );
+
+      if (isSpam && activeCfg.autoBlockSpam && callerNumber) {
+        await Contact.findOneAndUpdate(
+          { userId: activeCfg.userId, phoneNumber: callerNumber },
+          {
+            userId: activeCfg.userId,
+            phoneNumber: callerNumber,
+            name: "Spam Caller",
+            type: "blocklist",
+            notes: "Auto-blocked by AI spam detector",
+          },
+          { upsert: true }
+        );
+      }
+
+      void sendCallNotification({
+        cfg: activeCfg,
+        fromNumber: callerNumber,
+        languageName: language.name,
+        summary,
+        urgency,
+        isSpam,
+        durationSeconds,
+      });
+
       console.log(`[ws] Call finalized sid=${callSid} duration=${durationSeconds}s urgency=${urgency}`);
     };
 
@@ -178,6 +208,7 @@ export function createTwilioMediaStreamServer(): WebSocketServer {
           callerName,
           callerNotes,
           customInstructions,
+          calendarStatus,
           wrappingUp,
         });
 
@@ -222,12 +253,19 @@ export function createTwilioMediaStreamServer(): WebSocketServer {
         recordingEnabled = cfg.recordingEnabled;
 
         if (callSid) {
-          const callDoc = await Call.findOne({ callSid }).lean();
+          const [callDoc, busy] = await Promise.all([
+            Call.findOne({ callSid }).lean(),
+            getCurrentBusyStatus(cfg.googleCalendarIcsUrl),
+          ]);
+          calendarStatus = busy;
           if (callDoc?.fromNumber) {
+            callerNumber = callDoc.fromNumber;
             const contact = await Contact.findOne({ userId, phoneNumber: callDoc.fromNumber }).lean();
             callerName = contact?.name;
             callerNotes = contact?.notes;
           }
+        } else {
+          calendarStatus = await getCurrentBusyStatus(cfg.googleCalendarIcsUrl);
         }
 
         guard = new DurationGuard({

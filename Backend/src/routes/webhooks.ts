@@ -3,11 +3,9 @@ import twilio from "twilio";
 import {
   checkAndInitIncomingCall,
   completeCallSession,
-  createTtsClipUrl,
   getAudioClip,
   getNativeMenuClipUrl,
   handleLanguageSelection,
-  handleSpeechTurn,
 } from "../ai/conversationCore.js";
 import { validateTwilioSignature } from "../middleware/twilioSignature.js";
 
@@ -28,7 +26,7 @@ webhooksRouter.get("/voice/audio/:id.wav", (req: Request, res: Response) => {
 
 /**
  * Step 1: Incoming call (via Conditional Call Forwarding when busy / unanswered).
- * Strictly answer-only: never dials or forwards back to the owner.
+ * Uses free DTMF <Gather numDigits="1"> for 6-language selection, then hands off to WebSocket Media Stream.
  */
 webhooksRouter.post("/voice/incoming", validateTwilioSignature, async (req: Request, res: Response) => {
   const callSid = String(req.body?.CallSid ?? "");
@@ -73,7 +71,8 @@ webhooksRouter.post("/voice/incoming", validateTwilioSignature, async (req: Requ
 });
 
 /**
- * Step 2: Caller selected a language (1-6).
+ * Step 2: Caller selected a language (1-6) -> hand off to bidirectional WebSocket Media Stream (/ws/media-stream).
+ * Twilio acts as phone line only; your configured Voice Provider handles both STT and TTS.
  */
 webhooksRouter.post("/voice/language", validateTwilioSignature, async (req: Request, res: Response) => {
   const digit = String(req.body?.Digits ?? req.query?.Digits ?? "1");
@@ -81,7 +80,7 @@ webhooksRouter.post("/voice/language", validateTwilioSignature, async (req: Requ
   const toNumber = String(req.body?.To ?? "");
 
   const twiml = new VoiceResponse();
-  const { lang, greeting, cfg } = await handleLanguageSelection(callSid, digit, toNumber);
+  const { lang, cfg } = await handleLanguageSelection(callSid, digit, toNumber);
 
   if (!cfg) {
     twiml.say("Assistant configuration not found. Goodbye.");
@@ -90,85 +89,12 @@ webhooksRouter.post("/voice/language", validateTwilioSignature, async (req: Requ
     return;
   }
 
-  const baseUrl = cfg.publicUrl.replace(/\/$/, "");
-  const gather = twiml.gather({
-    input: ["speech"],
-    language: lang.code as never,
-    speechTimeout: "auto",
-    action: `${baseUrl}/webhooks/voice/speech?callSid=${encodeURIComponent(callSid)}`,
-    method: "POST",
-  });
+  const wsBase = cfg.publicUrl.replace(/\/$/, "").replace(/^http/i, "ws");
+  const connect = twiml.connect();
+  const stream = connect.stream({ url: `${wsBase}/ws/media-stream` });
+  stream.parameter({ name: "callSid", value: callSid });
+  stream.parameter({ name: "lang", value: lang.code });
 
-  try {
-    const clipUrl = await createTtsClipUrl(baseUrl, greeting, lang.code, cfg);
-    gather.play(clipUrl);
-  } catch (err) {
-    console.error("[webhooks] TTS greeting failed, falling back to Say:", err);
-    gather.say("Hello, the owner is busy right now. Please leave your message.");
-  }
-
-  twiml.redirect({ method: "POST" }, `${baseUrl}/webhooks/voice/complete?callSid=${encodeURIComponent(callSid)}`);
-  res.type("text/xml").send(twiml.toString());
-});
-
-/**
- * Step 3: Conversational turn over HTTPS <Gather input="speech">.
- */
-webhooksRouter.post("/voice/speech", validateTwilioSignature, async (req: Request, res: Response) => {
-  const callSid = String(req.body?.CallSid ?? req.query?.callSid ?? "");
-  const speechResult = String(req.body?.SpeechResult ?? "").trim();
-
-  const twiml = new VoiceResponse();
-  const { reply, lang, shouldHangup, llmMs, cfg } = await handleSpeechTurn(callSid, speechResult);
-
-  if (!cfg) {
-    twiml.say("Goodbye.");
-    twiml.hangup();
-    res.type("text/xml").send(twiml.toString());
-    return;
-  }
-
-  const baseUrl = cfg.publicUrl.replace(/\/$/, "");
-
-  if (shouldHangup) {
-    try {
-      const clipUrl = await createTtsClipUrl(baseUrl, reply, lang.code, cfg);
-      twiml.play(clipUrl);
-    } catch {
-      twiml.say("Thank you for calling. Goodbye.");
-    }
-    twiml.hangup();
-    res.type("text/xml").send(twiml.toString());
-    return;
-  }
-
-  const gather = twiml.gather({
-    input: ["speech"],
-    language: lang.code as never,
-    speechTimeout: "auto",
-    action: `${baseUrl}/webhooks/voice/speech?callSid=${encodeURIComponent(callSid)}`,
-    method: "POST",
-  });
-
-  const t1 = Date.now();
-  const skipTtsForSpeed = lang.code === "en-IN" && llmMs > 2000;
-  const clipResult = skipTtsForSpeed
-    ? null
-    : await createTtsClipUrl(baseUrl, reply, lang.code, cfg).catch((err) => {
-        console.error("[webhooks] TTS reply failed, falling back to Say:", err);
-        return null;
-      });
-  const ttsMs = Date.now() - t1;
-
-  if (clipResult) {
-    gather.play(clipResult);
-  } else {
-    gather.say(reply);
-  }
-
-  console.log(`[webhooks] /voice/speech sid=${callSid} llmMs=${llmMs} ttsMs=${ttsMs}`);
-
-  twiml.redirect({ method: "POST" }, `${baseUrl}/webhooks/voice/complete?callSid=${encodeURIComponent(callSid)}`);
   res.type("text/xml").send(twiml.toString());
 });
 
@@ -177,22 +103,6 @@ webhooksRouter.post("/voice/complete", validateTwilioSignature, async (req: Requ
   await completeCallSession(callSid);
   const twiml = new VoiceResponse();
   twiml.say("Thank you for calling. Goodbye.");
-  twiml.hangup();
-  res.type("text/xml").send(twiml.toString());
-});
-
-webhooksRouter.post("/voice/status", validateTwilioSignature, async (req: Request, res: Response) => {
-  const callSid = String(req.body?.CallSid ?? "");
-  const callStatus = String(req.body?.CallStatus ?? "");
-  if (callSid && ["completed", "busy", "no-answer", "canceled", "failed"].includes(callStatus)) {
-    await completeCallSession(callSid);
-  }
-  res.status(204).send();
-});
-
-webhooksRouter.post("/voice/fallback", (_req: Request, res: Response) => {
-  const twiml = new VoiceResponse();
-  twiml.say("Sorry, the assistant is temporarily unavailable. Please try again later.");
   twiml.hangup();
   res.type("text/xml").send(twiml.toString());
 });
