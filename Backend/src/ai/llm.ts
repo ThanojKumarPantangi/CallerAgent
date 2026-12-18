@@ -1,4 +1,4 @@
-import { getRuntimeConfig } from "../config/runtimeConfig.js";
+import type { RuntimeConfig } from "../config/runtimeConfig.js";
 import type { CallUrgency, TranscriptEntry } from "../db/models/Call.js";
 
 export interface ChatMessage {
@@ -8,10 +8,10 @@ export interface ChatMessage {
 
 export async function generateChatReply(
   messages: ChatMessage[],
+  cfg: RuntimeConfig,
   maxTokens = 2048,
   timeoutMs = 4000
 ): Promise<string> {
-  const cfg = await getRuntimeConfig();
 
   if (cfg.llmProvider === "gemini") {
     if (!cfg.geminiApiKey) {
@@ -125,10 +125,11 @@ export async function generateChatReply(
 }
 
 export async function summarizeCallTranscript(
-  transcript: TranscriptEntry[]
-): Promise<{ summary: string; urgency: CallUrgency }> {
+  transcript: TranscriptEntry[],
+  cfg: RuntimeConfig
+): Promise<{ summary: string; urgency: CallUrgency; isSpam: boolean }> {
   if (transcript.length === 0) {
-    return { summary: "Caller hung up without leaving a message.", urgency: "low" };
+    return { summary: "Caller hung up without leaving a message.", urgency: "low", isSpam: false };
   }
 
   const formatted = transcript
@@ -141,22 +142,28 @@ export async function summarizeCallTranscript(
         {
           role: "system",
           content:
-            'Summarize this phone call in English in 1-2 sentences and classify urgency ("low", "medium", or "high"). Respond strictly as JSON: {"summary":"...","urgency":"low"}',
+            'Summarize this phone call in English in 1-2 sentences, classify urgency ("low", "medium", or "high"), and detect if it is spam/robocall/telemarketing ("isSpam": true/false). Respond strictly as JSON: {"summary":"...","urgency":"low","isSpam":false}',
         },
         { role: "user", content: formatted },
       ],
+      cfg,
       1024,
       15000
     );
 
     const match = raw.match(/\{[\s\S]*\}/);
     if (match) {
-      const parsed = JSON.parse(match[0]) as { summary?: string; urgency?: string };
+      const parsed = JSON.parse(match[0]) as {
+        summary?: string;
+        urgency?: string;
+        isSpam?: boolean;
+      };
       const urgency: CallUrgency =
         parsed.urgency === "high" || parsed.urgency === "medium" ? parsed.urgency : "low";
       return {
         summary: parsed.summary || "Call completed.",
         urgency,
+        isSpam: Boolean(parsed.isSpam),
       };
     }
   } catch (err) {
@@ -166,5 +173,6 @@ export async function summarizeCallTranscript(
   return {
     summary: `Call with ${transcript.length} messages recorded.`,
     urgency: "low",
+    isSpam: false,
   };
 }
