@@ -4,6 +4,8 @@ import type { SupportedLanguageCode } from "../../config/languages.js";
 export type TelephonyProvider = "twilio" | "plivo" | "exotel" | "vobiz";
 export type LlmProvider = "openai" | "anthropic" | "gemini";
 export type VoiceProvider = "sarvam" | "google" | "deepgram_elevenlabs";
+export type StorageProvider = "b2";
+export type AlertChannel = "all" | "telegram" | "email" | "off";
 
 export interface ISettings extends Document {
   userId: string;
@@ -40,6 +42,7 @@ export interface ISettings extends Document {
   // AI & Voice provider selection
   llmProvider: LlmProvider;
   llmModel: string;
+  callSummaryEnabled: boolean;
   voiceProvider: VoiceProvider;
   elevenLabsVoiceId: string;
   // Encrypted AI & Voice secrets
@@ -52,12 +55,14 @@ export interface ISettings extends Document {
   elevenLabsApiKey: string;
   // Backblaze B2 Recording (S3-compatible)
   recordingEnabled: boolean;
+  storageProvider: StorageProvider;
   b2Endpoint: string;
   b2Region: string;
   b2Bucket: string;
   b2KeyId: string;
   b2ApplicationKey: string;
   // Notifications, Calendar & Auto-Spam
+  alertChannel: AlertChannel;
   telegramBotToken: string;
   telegramChatId: string;
   notifyEmail: string;
@@ -109,12 +114,13 @@ const SettingsSchema = new Schema<ISettings>(
 
     llmProvider: { type: String, enum: ["openai", "anthropic", "gemini"], default: "openai" },
     llmModel: { type: String, default: "gpt-4o-mini" },
+    callSummaryEnabled: { type: Boolean, default: true },
     voiceProvider: {
       type: String,
       enum: ["sarvam", "google", "deepgram_elevenlabs"],
       default: "sarvam",
     },
-    elevenLabsVoiceId: { type: String, default: "21m00Tcm4TlvDq8ikWAM" },
+    elevenLabsVoiceId: { type: String, default: "" },
 
     openAiApiKey: { type: String, default: "" },
     anthropicApiKey: { type: String, default: "" },
@@ -125,12 +131,18 @@ const SettingsSchema = new Schema<ISettings>(
     elevenLabsApiKey: { type: String, default: "" },
 
     recordingEnabled: { type: Boolean, default: false },
+    storageProvider: { type: String, enum: ["b2"], default: "b2" },
     b2Endpoint: { type: String, default: "" },
     b2Region: { type: String, default: "us-west-004" },
     b2Bucket: { type: String, default: "" },
     b2KeyId: { type: String, default: "" },
     b2ApplicationKey: { type: String, default: "" },
 
+    alertChannel: {
+      type: String,
+      enum: ["all", "telegram", "email", "off"],
+      default: "off",
+    },
     telegramBotToken: { type: String, default: "" },
     telegramChatId: { type: String, default: "" },
     notifyEmail: { type: String, default: "" },

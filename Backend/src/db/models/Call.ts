@@ -1,5 +1,11 @@
 import mongoose, { type Document, Schema } from "mongoose";
 import type { SupportedLanguageCode } from "../../config/languages.js";
+import type {
+  AlertChannel,
+  LlmProvider,
+  TelephonyProvider,
+  VoiceProvider,
+} from "./Settings.js";
 
 export interface TranscriptEntry {
   role: "caller" | "agent";
@@ -7,13 +13,7 @@ export interface TranscriptEntry {
   timestamp: Date;
 }
 
-export type CallStatus =
-  | "ringing"
-  | "language_selection"
-  | "active"
-  | "completed"
-  | "cutoff_timeout"
-  | "blocked";
+export type CallStatus = | "ringing" | "language_selection" | "active" | "completed" | "cutoff_timeout" | "blocked";
 
 export type CallUrgency = "low" | "medium" | "high";
 
@@ -31,7 +31,15 @@ export interface ICall extends Document {
   urgency: CallUrgency;
   isSpam: boolean;
   resolved: boolean;
+  recordingEnabled?: boolean;
   recordingKey?: string;
+  telephonyProvider?: TelephonyProvider;
+  webhookUrl?: string;
+  llmProvider?: LlmProvider;
+  llmModel?: string;
+  voiceProvider?: VoiceProvider;
+  alertChannel?: AlertChannel;
+  alertTargets?: string[];
   startedAt: Date;
   endedAt?: Date;
 }
@@ -68,7 +76,15 @@ const CallSchema = new Schema<ICall>(
     urgency: { type: String, enum: ["low", "medium", "high"], default: "low" },
     isSpam: { type: Boolean, default: false },
     resolved: { type: Boolean, default: false },
+    recordingEnabled: { type: Boolean },
     recordingKey: { type: String, default: "" },
+    telephonyProvider: { type: String, enum: ["twilio", "plivo", "exotel", "vobiz"] },
+    webhookUrl: { type: String, default: "" },
+    llmProvider: { type: String, enum: ["openai", "anthropic", "gemini"] },
+    llmModel: { type: String, default: "" },
+    voiceProvider: { type: String, enum: ["sarvam", "google", "deepgram_elevenlabs"] },
+    alertChannel: { type: String, enum: ["all", "telegram", "email", "off"] },
+    alertTargets: { type: [String], default: [] },
     startedAt: { type: Date, default: Date.now },
     endedAt: { type: Date },
   },
