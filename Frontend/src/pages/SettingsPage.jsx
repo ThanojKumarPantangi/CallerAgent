@@ -7,15 +7,32 @@ import { Card, CardHeader, CardContent, CardFooter } from "@/components/ui/card"
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 
+const selectClass =
+  "block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 transition-colors focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 dark:border-white/[0.1] dark:bg-[#181B24] dark:text-[#F4F5F7]";
+
+const SETTINGS_SECTIONS = [
+  { id: "identity", label: "Identity & language" },
+  { id: "limits", label: "Duration & turns" },
+  { id: "telephony", label: "Telephony provider" },
+  { id: "llm", label: "AI / LLM provider" },
+  { id: "voice", label: "Voice (STT / TTS)" },
+  { id: "recording", label: "Backblaze B2 recording" },
+  { id: "alerts", label: "Telegram & email alerts" },
+  { id: "calendar", label: "Calendar & auto-spam" },
+  { id: "instructions", label: "Custom instructions" },
+];
+
 function SecretInput({ label, value, maskedValue, onChange, placeholder }) {
   const [visible, setVisible] = useState(false);
 
   return (
-    <div className="space-y-1">
-      <div className="flex items-center justify-between">
-        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">{label}</label>
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+          {label}
+        </label>
         {maskedValue && (
-          <span className="inline-flex items-center gap-1 text-xs text-green-700 dark:text-green-400">
+          <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400">
             <Lock className="h-3 w-3" /> Configured ({maskedValue})
           </span>
         )}
@@ -24,7 +41,7 @@ function SecretInput({ label, value, maskedValue, onChange, placeholder }) {
         <input
           type={visible ? "text" : "password"}
           autoComplete="new-password"
-          className="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 pr-10 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 placeholder:text-gray-400 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500"
+          className="block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 pr-10 text-sm text-zinc-900 transition-colors focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 placeholder:text-zinc-400 dark:border-white/[0.1] dark:bg-[#181B24] dark:text-[#F4F5F7] dark:placeholder:text-zinc-500"
           placeholder={maskedValue ? "Leave blank to keep existing key" : placeholder}
           value={value ?? ""}
           onChange={(e) => onChange(e.target.value)}
@@ -32,7 +49,7 @@ function SecretInput({ label, value, maskedValue, onChange, placeholder }) {
         <button
           type="button"
           onClick={() => setVisible((prev) => !prev)}
-          className="absolute inset-y-0 right-0 flex items-center px-3 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300"
+          className="absolute inset-y-0 right-0 flex items-center px-3 text-zinc-400 hover:text-zinc-600 dark:text-zinc-500 dark:hover:text-zinc-300 cursor-pointer"
           aria-label={visible ? `Hide ${label}` : `Show ${label}`}
           title={visible ? "Hide" : "Show"}
         >
@@ -46,6 +63,7 @@ function SecretInput({ label, value, maskedValue, onChange, placeholder }) {
 export default function SettingsPage() {
   const queryClient = useQueryClient();
   const [saved, setSaved] = useState(false);
+  const [activeSection, setActiveSection] = useState("identity");
 
   const { data: settings, isLoading } = useQuery({
     queryKey: ["settings"],
@@ -66,8 +84,14 @@ export default function SettingsPage() {
     maxTurns: settings?.maxTurns ?? 10,
     customInstructions: settings?.customInstructions ?? "",
     publicUrl: settings?.publicUrl ?? "",
+    telephonyProvider: settings?.telephonyProvider ?? "twilio",
     validateTwilioSignature: settings?.validateTwilioSignature ?? true,
     twilioPhoneNumber: settings?.twilioPhoneNumber ?? "",
+    plivoPhoneNumber: settings?.plivoPhoneNumber ?? "",
+    exotelPhoneNumber: settings?.exotelPhoneNumber ?? "",
+    exotelSubdomain: settings?.exotelSubdomain ?? "api.exotel.com",
+    vobizPhoneNumber: settings?.vobizPhoneNumber ?? "",
+    vobizApiUrl: settings?.vobizApiUrl ?? "https://api.vobiz.ai",
     llmProvider: settings?.llmProvider ?? "openai",
     llmModel: settings?.llmModel ?? "gpt-4o-mini",
     voiceProvider: settings?.voiceProvider ?? "sarvam",
@@ -76,6 +100,9 @@ export default function SettingsPage() {
     b2Endpoint: settings?.b2Endpoint ?? "",
     b2Region: settings?.b2Region ?? "us-west-004",
     b2Bucket: settings?.b2Bucket ?? "",
+    telegramChatId: settings?.telegramChatId ?? "",
+    notifyEmail: settings?.notifyEmail ?? "",
+    autoBlockSpam: settings?.autoBlockSpam ?? false,
     ...draft,
   };
 
@@ -92,7 +119,7 @@ export default function SettingsPage() {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-16">
-        <div className="h-6 w-6 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
+        <div className="h-6 w-6 animate-spin rounded-full border-2 border-teal-500 border-t-transparent" />
       </div>
     );
   }
@@ -100,343 +127,611 @@ export default function SettingsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Agent Settings</h1>
-        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-          All API keys are encrypted with AES-256-GCM in MongoDB. Only MONGODB_URI and
-          ENCRYPTION_KEY stay in .env.
+        <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-[#F4F5F7]">
+          Agent Settings
+        </h1>
+        <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+          All API keys are encrypted with AES-256-GCM in MongoDB. Only{" "}
+          <code className="font-mono text-xs text-zinc-700 dark:text-zinc-300">MONGODB_URI</code>{" "}
+          and{" "}
+          <code className="font-mono text-xs text-zinc-700 dark:text-zinc-300">ENCRYPTION_KEY</code>{" "}
+          stay in <code className="font-mono text-xs">.env</code>.
         </p>
       </div>
 
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          update.mutate(draft);
-        }}
-      >
-        <Card className="mb-6">
-          <CardHeader>
-            <h3 className="text-lg font-semibold">Identity & Language</h3>
-          </CardHeader>
-          <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-end">
-            <Input
-              label="Your Name (used in greeting)"
-              value={form.ownerName}
-              onChange={(e) => setDraft({ ...draft, ownerName: e.target.value })}
-              required
-            />
-            <div className="space-y-1">
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Default Language</label>
-              <select
-                className="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
-                value={form.defaultLanguage}
-                onChange={(e) => setDraft({ ...draft, defaultLanguage: e.target.value })}
-              >
-                {Object.entries(LANGUAGE_LABELS).map(([code, label]) => (
-                  <option key={code} value={code}>
-                    {label} ({code})
-                  </option>
-                ))}
-              </select>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="mb-6">
-          <CardHeader>
-            <h3 className="text-lg font-semibold">Call Duration & Turn Limits</h3>
-            <p className="text-sm text-gray-500">
-              Automatically warns the caller and hangs up when the time limit is reached
-            </p>
-          </CardHeader>
-          <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-3 items-end">
-            <Input
-              label="Max Call Duration (sec)"
-              type="number"
-              min={30}
-              max={1800}
-              value={form.maxCallDurationSec}
-              onChange={(e) => setDraft({ ...draft, maxCallDurationSec: Number(e.target.value) })}
-              required
-            />
-            <Input
-              label="Wrap-Up Warning (sec)"
-              type="number"
-              min={5}
-              max={120}
-              value={form.wrapUpWarningSec}
-              onChange={(e) => setDraft({ ...draft, wrapUpWarningSec: Number(e.target.value) })}
-              required
-            />
-            <Input
-              label="Max Conversation Turns"
-              type="number"
-              min={1}
-              max={50}
-              value={form.maxTurns}
-              onChange={(e) => setDraft({ ...draft, maxTurns: Number(e.target.value) })}
-              required
-            />
-          </CardContent>
-        </Card>
-
-        <Card className="mb-6">
-          <CardHeader>
-            <h3 className="text-lg font-semibold">Twilio & Webhook Configuration</h3>
-          </CardHeader>
-          <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-end">
-            <Input
-              label="Public Backend URL"
-              placeholder="https://your-domain.example.com"
-              value={form.publicUrl}
-              onChange={(e) => setDraft({ ...draft, publicUrl: e.target.value })}
-            />
-            <Input
-              label="Twilio Phone Number"
-              placeholder="+15551234567"
-              value={form.twilioPhoneNumber}
-              onChange={(e) => setDraft({ ...draft, twilioPhoneNumber: e.target.value })}
-            />
-            <SecretInput
-              label="Twilio Account SID"
-              value={draft.twilioAccountSid}
-              maskedValue={masked.twilioAccountSid}
-              placeholder="ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-              onChange={(v) => setDraft({ ...draft, twilioAccountSid: v })}
-            />
-            <SecretInput
-              label="Twilio Auth Token"
-              value={draft.twilioAuthToken}
-              maskedValue={masked.twilioAuthToken}
-              placeholder="Enter Twilio Auth Token"
-              onChange={(v) => setDraft({ ...draft, twilioAuthToken: v })}
-            />
-            <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 sm:col-span-2">
-              <input
-                type="checkbox"
-                checked={Boolean(form.validateTwilioSignature)}
-                onChange={(e) => setDraft({ ...draft, validateTwilioSignature: e.target.checked })}
-              />
-              Validate Twilio X-Twilio-Signature header on webhooks
-            </label>
-          </CardContent>
-        </Card>
-
-        <Card className="mb-6">
-          <CardHeader>
-            <h3 className="text-lg font-semibold">AI / LLM Provider</h3>
-          </CardHeader>
-          <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-end">
-            <div className="space-y-1">
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">LLM Provider</label>
-              <select
-                className="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
-                value={form.llmProvider}
-                onChange={(e) => {
-                  const provider = e.target.value;
-                  const defaultModels = {
-                    openai: "gpt-4o-mini",
-                    anthropic: "claude-sonnet-4-20250514",
-                    gemini: "gemini-3.5-flash-lite",
-                  };
-                  setDraft({
-                    ...draft,
-                    llmProvider: provider,
-                    llmModel: defaultModels[provider] ?? form.llmModel,
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[200px_1fr] items-start">
+        {/* Section Jump Nav */}
+        <nav
+          aria-label="Settings sections"
+          className="hidden lg:sticky lg:top-8 lg:flex lg:flex-col lg:space-y-1"
+        >
+          {SETTINGS_SECTIONS.map((s) => {
+            const isActive = activeSection === s.id;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => {
+                  setActiveSection(s.id);
+                  document.getElementById(s.id)?.scrollIntoView({
+                    behavior: "smooth",
+                    block: "start",
                   });
                 }}
+                className={`text-left rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                  isActive
+                    ? "bg-teal-50 text-teal-800 dark:bg-teal-500/10 dark:text-teal-300"
+                    : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-zinc-100"
+                }`}
               >
-                <option value="openai">OpenAI</option>
-                <option value="anthropic">Anthropic (Claude)</option>
-                <option value="gemini">Google Gemini</option>
-              </select>
-            </div>
-            <Input
-              label="LLM Model"
-              placeholder={
-                form.llmProvider === "anthropic"
-                  ? "claude-sonnet-4-20250514"
-                  : form.llmProvider === "gemini"
-                    ? "gemini-3.5-flash-lite"
-                    : "gpt-4o-mini"
-              }
-              value={form.llmModel}
-              onChange={(e) => setDraft({ ...draft, llmModel: e.target.value })}
-            />
-            {form.llmProvider === "openai" && (
-              <SecretInput
-                label="OpenAI API Key"
-                value={draft.openAiApiKey}
-                maskedValue={masked.openAiApiKey}
-                placeholder="sk-..."
-                onChange={(v) => setDraft({ ...draft, openAiApiKey: v })}
-              />
-            )}
-            {form.llmProvider === "anthropic" && (
-              <SecretInput
-                label="Anthropic API Key"
-                value={draft.anthropicApiKey}
-                maskedValue={masked.anthropicApiKey}
-                placeholder="sk-ant-..."
-                onChange={(v) => setDraft({ ...draft, anthropicApiKey: v })}
-              />
-            )}
-            {form.llmProvider === "gemini" && (
-              <SecretInput
-                label="Gemini API Key"
-                value={draft.geminiApiKey}
-                maskedValue={masked.geminiApiKey}
-                placeholder="AIza..."
-                onChange={(v) => setDraft({ ...draft, geminiApiKey: v })}
-              />
-            )}
-          </CardContent>
-        </Card>
+                {s.label}
+              </button>
+            );
+          })}
+        </nav>
 
-        <Card className="mb-6">
-          <CardHeader>
-            <h3 className="text-lg font-semibold">Voice (STT / TTS) Provider</h3>
-          </CardHeader>
-          <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-end">
-            <div className="space-y-1">
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Voice Provider</label>
-              <select
-                className="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
-                value={form.voiceProvider}
-                onChange={(e) => setDraft({ ...draft, voiceProvider: e.target.value })}
-              >
-                <option value="sarvam">Sarvam AI (All 6 Indian Languages)</option>
-                <option value="google">Google Cloud Speech (All 6 Languages)</option>
-                <option value="deepgram_elevenlabs">Deepgram + ElevenLabs</option>
-              </select>
-            </div>
-            {form.voiceProvider === "sarvam" && (
-              <SecretInput
-                label="Sarvam API Key"
-                value={draft.sarvamApiKey}
-                maskedValue={masked.sarvamApiKey}
-                placeholder="Enter Sarvam API Key"
-                onChange={(v) => setDraft({ ...draft, sarvamApiKey: v })}
+        <form
+          className="space-y-6"
+          onSubmit={(e) => {
+            e.preventDefault();
+            update.mutate(draft);
+          }}
+        >
+          <Card id="identity">
+            <CardHeader>
+              <h3 className="text-base font-semibold text-zinc-900 dark:text-[#F4F5F7]">
+                Identity & Language
+              </h3>
+            </CardHeader>
+            <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-end">
+              <Input
+                label="Your Name (used in greeting)"
+                value={form.ownerName}
+                onChange={(e) => setDraft({ ...draft, ownerName: e.target.value })}
+                required
               />
-            )}
-            {form.voiceProvider === "google" && (
-              <SecretInput
-                label="Google Speech API Key"
-                value={draft.googleSpeechApiKey}
-                maskedValue={masked.googleSpeechApiKey}
-                placeholder="AIza..."
-                onChange={(v) => setDraft({ ...draft, googleSpeechApiKey: v })}
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                  Default Language
+                </label>
+                <select
+                  className={selectClass}
+                  value={form.defaultLanguage}
+                  onChange={(e) => setDraft({ ...draft, defaultLanguage: e.target.value })}
+                >
+                  {Object.entries(LANGUAGE_LABELS).map(([code, label]) => (
+                    <option key={code} value={code}>
+                      {label} ({code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card id="limits">
+            <CardHeader>
+              <h3 className="text-base font-semibold text-zinc-900 dark:text-[#F4F5F7]">
+                Call Duration & Turn Limits
+              </h3>
+              <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                Automatically warns the caller and hangs up when the time limit is reached
+              </p>
+            </CardHeader>
+            <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-3 items-end">
+              <Input
+                label="Max Call Duration (sec)"
+                type="number"
+                min={30}
+                max={1800}
+                value={form.maxCallDurationSec}
+                onChange={(e) => setDraft({ ...draft, maxCallDurationSec: Number(e.target.value) })}
+                required
               />
-            )}
-            {form.voiceProvider === "deepgram_elevenlabs" && (
-              <>
-                <Input
-                  label="ElevenLabs Voice ID"
-                  value={form.elevenLabsVoiceId}
-                  onChange={(e) => setDraft({ ...draft, elevenLabsVoiceId: e.target.value })}
-                />
+              <Input
+                label="Wrap-Up Warning (sec)"
+                type="number"
+                min={5}
+                max={120}
+                value={form.wrapUpWarningSec}
+                onChange={(e) => setDraft({ ...draft, wrapUpWarningSec: Number(e.target.value) })}
+                required
+              />
+              <Input
+                label="Max Conversation Turns"
+                type="number"
+                min={1}
+                max={50}
+                value={form.maxTurns}
+                onChange={(e) => setDraft({ ...draft, maxTurns: Number(e.target.value) })}
+                required
+              />
+            </CardContent>
+          </Card>
+
+          <Card id="telephony">
+            <CardHeader>
+              <h3 className="text-base font-semibold text-zinc-900 dark:text-[#F4F5F7]">
+                Telephony Provider & Webhook
+              </h3>
+              <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                Select your cloud telephony provider — only that provider&apos;s credentials are
+                shown
+              </p>
+            </CardHeader>
+            <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-end">
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                  Telephony Provider
+                </label>
+                <select
+                  className={selectClass}
+                  value={form.telephonyProvider}
+                  onChange={(e) => setDraft({ ...draft, telephonyProvider: e.target.value })}
+                >
+                  <option value="twilio">Twilio</option>
+                  <option value="plivo">Plivo</option>
+                  <option value="exotel">Exotel (India +91)</option>
+                  <option value="vobiz">Vobiz</option>
+                </select>
+              </div>
+              <Input
+                label="Public Backend URL"
+                placeholder="https://your-domain.example.com"
+                value={form.publicUrl}
+                onChange={(e) => setDraft({ ...draft, publicUrl: e.target.value })}
+              />
+
+              {form.telephonyProvider === "twilio" && (
+                <>
+                  <Input
+                    label="Twilio Phone Number"
+                    placeholder="+15551234567"
+                    value={form.twilioPhoneNumber}
+                    onChange={(e) => setDraft({ ...draft, twilioPhoneNumber: e.target.value })}
+                  />
+                  <SecretInput
+                    label="Twilio Account SID"
+                    value={draft.twilioAccountSid}
+                    maskedValue={masked.twilioAccountSid}
+                    placeholder="ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                    onChange={(v) => setDraft({ ...draft, twilioAccountSid: v })}
+                  />
+                  <SecretInput
+                    label="Twilio Auth Token"
+                    value={draft.twilioAuthToken}
+                    maskedValue={masked.twilioAuthToken}
+                    placeholder="Enter Twilio Auth Token"
+                    onChange={(v) => setDraft({ ...draft, twilioAuthToken: v })}
+                  />
+                  <label className="flex items-center gap-2.5 text-sm text-zinc-700 dark:text-zinc-300 sm:col-span-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 rounded border-zinc-300 text-teal-600 focus:ring-teal-500"
+                      checked={Boolean(form.validateTwilioSignature)}
+                      onChange={(e) =>
+                        setDraft({ ...draft, validateTwilioSignature: e.target.checked })
+                      }
+                    />
+                    Validate Twilio X-Twilio-Signature header on webhooks
+                  </label>
+                </>
+              )}
+
+              {form.telephonyProvider === "plivo" && (
+                <>
+                  <Input
+                    label="Plivo Phone Number"
+                    placeholder="+9180XXXXXXXX"
+                    value={form.plivoPhoneNumber}
+                    onChange={(e) => setDraft({ ...draft, plivoPhoneNumber: e.target.value })}
+                  />
+                  <SecretInput
+                    label="Plivo Auth ID"
+                    value={draft.plivoAuthId}
+                    maskedValue={masked.plivoAuthId}
+                    placeholder="MA..."
+                    onChange={(v) => setDraft({ ...draft, plivoAuthId: v })}
+                  />
+                  <SecretInput
+                    label="Plivo Auth Token"
+                    value={draft.plivoAuthToken}
+                    maskedValue={masked.plivoAuthToken}
+                    placeholder="Enter Plivo Auth Token"
+                    onChange={(v) => setDraft({ ...draft, plivoAuthToken: v })}
+                  />
+                </>
+              )}
+
+              {form.telephonyProvider === "exotel" && (
+                <>
+                  <Input
+                    label="Exotel Virtual Number (ExoPhone)"
+                    placeholder="080XXXXXXXX"
+                    value={form.exotelPhoneNumber}
+                    onChange={(e) => setDraft({ ...draft, exotelPhoneNumber: e.target.value })}
+                  />
+                  <Input
+                    label="Exotel API Subdomain"
+                    placeholder="api.exotel.com or api.in.exotel.com"
+                    value={form.exotelSubdomain}
+                    onChange={(e) => setDraft({ ...draft, exotelSubdomain: e.target.value })}
+                  />
+                  <SecretInput
+                    label="Exotel Account SID"
+                    value={draft.exotelAccountSid}
+                    maskedValue={masked.exotelAccountSid}
+                    placeholder="Enter Exotel Account SID"
+                    onChange={(v) => setDraft({ ...draft, exotelAccountSid: v })}
+                  />
+                  <SecretInput
+                    label="Exotel API Key"
+                    value={draft.exotelApiKey}
+                    maskedValue={masked.exotelApiKey}
+                    placeholder="Enter Exotel API Key"
+                    onChange={(v) => setDraft({ ...draft, exotelApiKey: v })}
+                  />
+                  <SecretInput
+                    label="Exotel API Token"
+                    value={draft.exotelApiToken}
+                    maskedValue={masked.exotelApiToken}
+                    placeholder="Enter Exotel API Token"
+                    onChange={(v) => setDraft({ ...draft, exotelApiToken: v })}
+                  />
+                </>
+              )}
+
+              {form.telephonyProvider === "vobiz" && (
+                <>
+                  <Input
+                    label="Vobiz Phone Number"
+                    placeholder="+91XXXXXXXXXX"
+                    value={form.vobizPhoneNumber}
+                    onChange={(e) => setDraft({ ...draft, vobizPhoneNumber: e.target.value })}
+                  />
+                  <Input
+                    label="Vobiz API Base URL"
+                    placeholder="https://api.vobiz.ai"
+                    value={form.vobizApiUrl}
+                    onChange={(e) => setDraft({ ...draft, vobizApiUrl: e.target.value })}
+                  />
+                  <SecretInput
+                    label="Vobiz Auth ID"
+                    value={draft.vobizAuthId}
+                    maskedValue={masked.vobizAuthId}
+                    placeholder="Enter Vobiz Auth ID"
+                    onChange={(v) => setDraft({ ...draft, vobizAuthId: v })}
+                  />
+                  <SecretInput
+                    label="Vobiz Auth Token"
+                    value={draft.vobizAuthToken}
+                    maskedValue={masked.vobizAuthToken}
+                    placeholder="Enter Vobiz Auth Token"
+                    onChange={(v) => setDraft({ ...draft, vobizAuthToken: v })}
+                  />
+                </>
+              )}
+
+              {form.publicUrl && (
+                <div className="rounded-lg border border-teal-200 bg-teal-50/70 px-3.5 py-2.5 text-xs text-teal-950 dark:border-teal-500/20 dark:bg-teal-500/10 dark:text-teal-200 sm:col-span-2">
+                  <span className="font-semibold">Webhook URL for {form.telephonyProvider}: </span>
+                  <code className="font-mono break-all">
+                    {form.telephonyProvider === "twilio" &&
+                      `${form.publicUrl.replace(/\/$/, "")}/webhooks/voice/incoming`}
+                    {form.telephonyProvider === "plivo" &&
+                      `${form.publicUrl.replace(/\/$/, "")}/webhooks/plivo/incoming`}
+                    {form.telephonyProvider === "exotel" &&
+                      `${form.publicUrl.replace(/\/$/, "").replace(/^http/i, "ws")}/ws/exotel-stream (Voicebot) or /webhooks/exotel/incoming`}
+                    {form.telephonyProvider === "vobiz" &&
+                      `${form.publicUrl.replace(/\/$/, "")}/webhooks/vobiz/incoming`}
+                  </code>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card id="llm">
+            <CardHeader>
+              <h3 className="text-base font-semibold text-zinc-900 dark:text-[#F4F5F7]">
+                AI / LLM Provider
+              </h3>
+            </CardHeader>
+            <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-end">
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                  LLM Provider
+                </label>
+                <select
+                  className={selectClass}
+                  value={form.llmProvider}
+                  onChange={(e) => {
+                    const provider = e.target.value;
+                    const defaultModels = {
+                      openai: "gpt-4o-mini",
+                      anthropic: "claude-sonnet-4-20250514",
+                      gemini: "gemini-3.5-flash-lite",
+                    };
+                    setDraft({
+                      ...draft,
+                      llmProvider: provider,
+                      llmModel: defaultModels[provider] ?? form.llmModel,
+                    });
+                  }}
+                >
+                  <option value="openai">OpenAI</option>
+                  <option value="anthropic">Anthropic (Claude)</option>
+                  <option value="gemini">Google Gemini</option>
+                </select>
+              </div>
+              <Input
+                label="LLM Model"
+                placeholder={
+                  form.llmProvider === "anthropic"
+                    ? "claude-sonnet-4-20250514"
+                    : form.llmProvider === "gemini"
+                      ? "gemini-3.5-flash-lite"
+                      : "gpt-4o-mini"
+                }
+                value={form.llmModel}
+                onChange={(e) => setDraft({ ...draft, llmModel: e.target.value })}
+              />
+              {form.llmProvider === "openai" && (
                 <SecretInput
-                  label="Deepgram API Key"
-                  value={draft.deepgramApiKey}
-                  maskedValue={masked.deepgramApiKey}
-                  placeholder="Enter Deepgram API Key"
-                  onChange={(v) => setDraft({ ...draft, deepgramApiKey: v })}
+                  label="OpenAI API Key"
+                  value={draft.openAiApiKey}
+                  maskedValue={masked.openAiApiKey}
+                  placeholder="sk-..."
+                  onChange={(v) => setDraft({ ...draft, openAiApiKey: v })}
                 />
+              )}
+              {form.llmProvider === "anthropic" && (
                 <SecretInput
-                  label="ElevenLabs API Key"
-                  value={draft.elevenLabsApiKey}
-                  maskedValue={masked.elevenLabsApiKey}
-                  placeholder="Enter ElevenLabs API Key"
-                  onChange={(v) => setDraft({ ...draft, elevenLabsApiKey: v })}
+                  label="Anthropic API Key"
+                  value={draft.anthropicApiKey}
+                  maskedValue={masked.anthropicApiKey}
+                  placeholder="sk-ant-..."
+                  onChange={(v) => setDraft({ ...draft, anthropicApiKey: v })}
                 />
-              </>
-            )}
-          </CardContent>
-        </Card>
+              )}
+              {form.llmProvider === "gemini" && (
+                <SecretInput
+                  label="Gemini API Key"
+                  value={draft.geminiApiKey}
+                  maskedValue={masked.geminiApiKey}
+                  placeholder="AIza..."
+                  onChange={(v) => setDraft({ ...draft, geminiApiKey: v })}
+                />
+              )}
+            </CardContent>
+          </Card>
 
-        <Card className="mb-6">
-          <CardHeader>
-            <h3 className="text-lg font-semibold">Call Recording (Backblaze B2)</h3>
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              Records caller audio from the WebSocket stream (zero extra Twilio fees) and stores
-              it in your private Backblaze B2 bucket
-            </p>
-          </CardHeader>
-          <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-end">
-            <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 sm:col-span-2">
-              <input
-                type="checkbox"
-                checked={Boolean(form.recordingEnabled)}
-                onChange={(e) => setDraft({ ...draft, recordingEnabled: e.target.checked })}
+          <Card id="voice">
+            <CardHeader>
+              <h3 className="text-base font-semibold text-zinc-900 dark:text-[#F4F5F7]">
+                Voice (STT / TTS) Provider
+              </h3>
+            </CardHeader>
+            <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-end">
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                  Voice Provider
+                </label>
+                <select
+                  className={selectClass}
+                  value={form.voiceProvider}
+                  onChange={(e) => setDraft({ ...draft, voiceProvider: e.target.value })}
+                >
+                  <option value="sarvam">Sarvam AI (All 6 Indian Languages)</option>
+                  <option value="google">Google Cloud Speech (All 6 Languages)</option>
+                  <option value="deepgram_elevenlabs">Deepgram + ElevenLabs</option>
+                </select>
+              </div>
+              {form.voiceProvider === "sarvam" && (
+                <SecretInput
+                  label="Sarvam API Key"
+                  value={draft.sarvamApiKey}
+                  maskedValue={masked.sarvamApiKey}
+                  placeholder="Enter Sarvam API Key"
+                  onChange={(v) => setDraft({ ...draft, sarvamApiKey: v })}
+                />
+              )}
+              {form.voiceProvider === "google" && (
+                <SecretInput
+                  label="Google Speech API Key"
+                  value={draft.googleSpeechApiKey}
+                  maskedValue={masked.googleSpeechApiKey}
+                  placeholder="AIza..."
+                  onChange={(v) => setDraft({ ...draft, googleSpeechApiKey: v })}
+                />
+              )}
+              {form.voiceProvider === "deepgram_elevenlabs" && (
+                <>
+                  <Input
+                    label="ElevenLabs Voice ID"
+                    value={form.elevenLabsVoiceId}
+                    onChange={(e) => setDraft({ ...draft, elevenLabsVoiceId: e.target.value })}
+                  />
+                  <SecretInput
+                    label="Deepgram API Key"
+                    value={draft.deepgramApiKey}
+                    maskedValue={masked.deepgramApiKey}
+                    placeholder="Enter Deepgram API Key"
+                    onChange={(v) => setDraft({ ...draft, deepgramApiKey: v })}
+                  />
+                  <SecretInput
+                    label="ElevenLabs API Key"
+                    value={draft.elevenLabsApiKey}
+                    maskedValue={masked.elevenLabsApiKey}
+                    placeholder="Enter ElevenLabs API Key"
+                    onChange={(v) => setDraft({ ...draft, elevenLabsApiKey: v })}
+                  />
+                </>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card id="recording">
+            <CardHeader>
+              <h3 className="text-base font-semibold text-zinc-900 dark:text-[#F4F5F7]">
+                Call Recording (Backblaze B2)
+              </h3>
+              <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                Records caller audio from the WebSocket stream (zero extra Twilio fees) and stores
+                it in your private Backblaze B2 bucket
+              </p>
+            </CardHeader>
+            <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-end">
+              <label className="flex items-center gap-2.5 text-sm text-zinc-700 dark:text-zinc-300 sm:col-span-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 rounded border-zinc-300 text-teal-600 focus:ring-teal-500"
+                  checked={Boolean(form.recordingEnabled)}
+                  onChange={(e) => setDraft({ ...draft, recordingEnabled: e.target.checked })}
+                />
+                Enable Call Recording & Upload to Backblaze B2
+              </label>
+              <Input
+                label="B2 S3 Endpoint"
+                placeholder="https://s3.us-west-004.backblazeb2.com"
+                value={form.b2Endpoint}
+                onChange={(e) => setDraft({ ...draft, b2Endpoint: e.target.value })}
               />
-              Enable Call Recording & Upload to Backblaze B2
-            </label>
-            <Input
-              label="B2 S3 Endpoint"
-              placeholder="https://s3.us-west-004.backblazeb2.com"
-              value={form.b2Endpoint}
-              onChange={(e) => setDraft({ ...draft, b2Endpoint: e.target.value })}
-            />
-            <Input
-              label="B2 Region"
-              placeholder="us-west-004"
-              value={form.b2Region}
-              onChange={(e) => setDraft({ ...draft, b2Region: e.target.value })}
-            />
-            <Input
-              label="B2 Bucket Name"
-              placeholder="my-call-recordings"
-              value={form.b2Bucket}
-              onChange={(e) => setDraft({ ...draft, b2Bucket: e.target.value })}
-            />
-            <SecretInput
-              label="B2 Key ID"
-              value={draft.b2KeyId}
-              maskedValue={masked.b2KeyId}
-              placeholder="004..."
-              onChange={(v) => setDraft({ ...draft, b2KeyId: v })}
-            />
-            <SecretInput
-              label="B2 Application Key"
-              value={draft.b2ApplicationKey}
-              maskedValue={masked.b2ApplicationKey}
-              placeholder="K004..."
-              onChange={(v) => setDraft({ ...draft, b2ApplicationKey: v })}
-            />
-          </CardContent>
-        </Card>
+              <Input
+                label="B2 Region"
+                placeholder="us-west-004"
+                value={form.b2Region}
+                onChange={(e) => setDraft({ ...draft, b2Region: e.target.value })}
+              />
+              <Input
+                label="B2 Bucket Name"
+                placeholder="my-call-recordings"
+                value={form.b2Bucket}
+                onChange={(e) => setDraft({ ...draft, b2Bucket: e.target.value })}
+              />
+              <SecretInput
+                label="B2 Key ID"
+                value={draft.b2KeyId}
+                maskedValue={masked.b2KeyId}
+                placeholder="004..."
+                onChange={(v) => setDraft({ ...draft, b2KeyId: v })}
+              />
+              <SecretInput
+                label="B2 Application Key"
+                value={draft.b2ApplicationKey}
+                maskedValue={masked.b2ApplicationKey}
+                placeholder="K004..."
+                onChange={(v) => setDraft({ ...draft, b2ApplicationKey: v })}
+              />
+            </CardContent>
+          </Card>
 
-        <Card>
-          <CardHeader>
-            <h3 className="text-lg font-semibold">Custom Assistant Instructions</h3>
-            <p className="text-sm text-gray-500">
-              Optional notes for how the AI should handle your callers
-            </p>
-          </CardHeader>
-          <CardContent>
-            <textarea
-              className="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500"
-              rows={3}
-              placeholder="e.g., If someone is calling about deliveries, ask them to leave the package at the gate."
-              value={form.customInstructions}
-              onChange={(e) => setDraft({ ...draft, customInstructions: e.target.value })}
-            />
-          </CardContent>
-          <CardFooter className="flex items-center gap-3">
-            <Button type="submit" disabled={update.isPending}>
-              <Save className="mr-2 h-4 w-4" />
-              {update.isPending ? "Saving..." : "Save Settings"}
-            </Button>
-            {saved && (
-              <span className="flex items-center gap-1 text-sm text-green-600">
-                <CheckCircle className="h-4 w-4" /> Settings saved
-              </span>
-            )}
-            {update.isError && (
-              <span className="text-sm text-red-600">Failed to save settings.</span>
-            )}
-          </CardFooter>
-        </Card>
-      </form>
+          <Card id="alerts">
+            <CardHeader>
+              <h3 className="text-base font-semibold text-zinc-900 dark:text-[#F4F5F7]">
+                Instant Call Alerts (Telegram & Email)
+              </h3>
+              <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                Receive an instant summary right after every call ends (with extra alert for high
+                urgency)
+              </p>
+            </CardHeader>
+            <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-end">
+              <SecretInput
+                label="Telegram Bot Token"
+                value={draft.telegramBotToken}
+                maskedValue={masked.telegramBotToken}
+                placeholder="123456:ABC-DEF..."
+                onChange={(v) => setDraft({ ...draft, telegramBotToken: v })}
+              />
+              <Input
+                label="Telegram Chat ID"
+                placeholder="e.g. 987654321"
+                value={form.telegramChatId}
+                onChange={(e) => setDraft({ ...draft, telegramChatId: e.target.value })}
+              />
+              <Input
+                label="Notification Email"
+                type="email"
+                placeholder="you@example.com"
+                value={form.notifyEmail}
+                onChange={(e) => setDraft({ ...draft, notifyEmail: e.target.value })}
+              />
+              <SecretInput
+                label="Resend API Key (for Email)"
+                value={draft.resendApiKey}
+                maskedValue={masked.resendApiKey}
+                placeholder="re_..."
+                onChange={(v) => setDraft({ ...draft, resendApiKey: v })}
+              />
+            </CardContent>
+          </Card>
+
+          <Card id="calendar">
+            <CardHeader>
+              <h3 className="text-base font-semibold text-zinc-900 dark:text-[#F4F5F7]">
+                Google Calendar & Auto-Spam
+              </h3>
+              <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                Let the AI tell callers when you are in a meeting and auto-block detected spam
+              </p>
+            </CardHeader>
+            <CardContent className="grid grid-cols-1 gap-4 items-end">
+              <SecretInput
+                label="Google Calendar Secret iCal (.ics) URL"
+                value={draft.googleCalendarIcsUrl}
+                maskedValue={masked.googleCalendarIcsUrl}
+                placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"
+                onChange={(v) => setDraft({ ...draft, googleCalendarIcsUrl: v })}
+              />
+              <label className="flex items-center gap-2.5 text-sm text-zinc-700 dark:text-zinc-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 rounded border-zinc-300 text-teal-600 focus:ring-teal-500"
+                  checked={Boolean(form.autoBlockSpam)}
+                  onChange={(e) => setDraft({ ...draft, autoBlockSpam: e.target.checked })}
+                />
+                Automatically add AI-detected spam/robocall numbers to my Blocklist
+              </label>
+            </CardContent>
+          </Card>
+
+          <Card id="instructions">
+            <CardHeader>
+              <h3 className="text-base font-semibold text-zinc-900 dark:text-[#F4F5F7]">
+                Custom Assistant Instructions
+              </h3>
+              <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                Optional notes for how the AI should handle your callers
+              </p>
+            </CardHeader>
+            <CardContent>
+              <textarea
+                className="block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 transition-colors focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 dark:border-white/[0.1] dark:bg-[#181B24] dark:text-[#F4F5F7] dark:placeholder:text-zinc-500"
+                rows={3}
+                placeholder="e.g., If someone is calling about deliveries, ask them to leave the package at the gate."
+                value={form.customInstructions}
+                onChange={(e) => setDraft({ ...draft, customInstructions: e.target.value })}
+              />
+            </CardContent>
+            <CardFooter className="flex flex-wrap items-center gap-3">
+              <Button type="submit" disabled={update.isPending}>
+                <Save className="mr-2 h-4 w-4" />
+                {update.isPending ? "Saving..." : "Save settings"}
+              </Button>
+              {saved && (
+                <span className="flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                  <CheckCircle className="h-4 w-4" /> Settings saved
+                </span>
+              )}
+              {update.isError && (
+                <span className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                  Failed to save settings.
+                </span>
+              )}
+            </CardFooter>
+          </Card>
+        </form>
+      </div>
     </div>
   );
 }
