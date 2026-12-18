@@ -112,6 +112,7 @@ export function getCallProviderSnapshot(
     webhookUrl,
     llmProvider: cfg.llmProvider,
     llmModel,
+    callSummaryEnabled: cfg.callSummaryEnabled,
     voiceProvider: cfg.voiceProvider,
     recordingEnabled: cfg.recordingEnabled,
     alertChannel,

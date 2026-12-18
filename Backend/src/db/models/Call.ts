@@ -37,6 +37,7 @@ export interface ICall extends Document {
   webhookUrl?: string;
   llmProvider?: LlmProvider;
   llmModel?: string;
+  callSummaryEnabled?: boolean;
   voiceProvider?: VoiceProvider;
   alertChannel?: AlertChannel;
   alertTargets?: string[];
@@ -82,6 +83,7 @@ const CallSchema = new Schema<ICall>(
     webhookUrl: { type: String, default: "" },
     llmProvider: { type: String, enum: ["openai", "anthropic", "gemini"] },
     llmModel: { type: String, default: "" },
+    callSummaryEnabled: { type: Boolean },
     voiceProvider: { type: String, enum: ["sarvam", "google", "deepgram_elevenlabs"] },
     alertChannel: { type: String, enum: ["all", "telegram", "email", "off"] },
     alertTargets: { type: [String], default: [] },

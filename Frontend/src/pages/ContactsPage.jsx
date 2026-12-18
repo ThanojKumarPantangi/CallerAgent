@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus, Trash2, X } from "lucide-react";
+import { Loader2, Plus, Trash2, X } from "lucide-react";
 import api from "@/lib/api";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import {
@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { formatPhone, formatDate } from "@/lib/utils";
 
@@ -39,6 +40,7 @@ const selectClass =
 export default function ContactsPage() {
   const queryClient = useQueryClient();
   const [showForm, setShowForm] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [form, setForm] = useState({
     countryCode: "+91",
     phoneNumber: "",
@@ -77,7 +79,10 @@ export default function ContactsPage() {
 
   const deleteContact = useMutation({
     mutationFn: (phoneNumber) => api.delete(`/contacts/${encodeURIComponent(phoneNumber)}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["contacts"] }),
+    onSuccess: () => {
+      setDeleteTarget(null);
+      queryClient.invalidateQueries({ queryKey: ["contacts"] });
+    },
   });
 
   return (
@@ -121,14 +126,14 @@ export default function ContactsPage() {
                 addContact.mutate(form);
               }}
             >
-              <div className="space-y-1.5 lg:col-span-2">
+              <div className="space-y-1.5 sm:col-span-2 lg:col-span-2">
                 <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">
                   Phone number
                 </label>
-                <div className="flex gap-2">
+                <div className="flex items-center gap-2">
                   <select
                     aria-label="Country Code"
-                    className={`${selectClass} w-32 shrink-0`}
+                    className="w-28 shrink-0 rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-sm text-zinc-900 transition-colors focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 dark:border-white/[0.1] dark:bg-[#181B24] dark:text-[#F4F5F7]"
                     value={form.countryCode}
                     onChange={(e) => setForm({ ...form, countryCode: e.target.value })}
                   >
@@ -141,7 +146,7 @@ export default function ContactsPage() {
                   <input
                     type="tel"
                     placeholder="9876543210"
-                    className="block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 transition-colors focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 placeholder:text-zinc-400 dark:border-white/[0.1] dark:bg-[#181B24] dark:text-[#F4F5F7] dark:placeholder:text-zinc-500"
+                    className="min-w-0 flex-1 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 transition-colors focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 placeholder:text-zinc-400 dark:border-white/[0.1] dark:bg-[#181B24] dark:text-[#F4F5F7] dark:placeholder:text-zinc-500"
                     value={form.phoneNumber}
                     onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })}
                     required
@@ -227,11 +232,20 @@ export default function ContactsPage() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => deleteContact.mutate(contact.phoneNumber)}
+                      disabled={
+                        deleteContact.isPending &&
+                        deleteTarget?.phoneNumber === contact.phoneNumber
+                      }
+                      onClick={() => setDeleteTarget(contact)}
                       title="Delete contact"
                       aria-label={`Delete ${contact.name}`}
                     >
-                      <Trash2 className="h-4 w-4 text-rose-500" />
+                      {deleteContact.isPending &&
+                      deleteTarget?.phoneNumber === contact.phoneNumber ? (
+                        <Loader2 className="h-4 w-4 animate-spin text-rose-500" />
+                      ) : (
+                        <Trash2 className="h-4 w-4 text-rose-500" />
+                      )}
                     </Button>
                   </div>
                 ))}
@@ -270,11 +284,20 @@ export default function ContactsPage() {
                           <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() => deleteContact.mutate(contact.phoneNumber)}
+                            disabled={
+                              deleteContact.isPending &&
+                              deleteTarget?.phoneNumber === contact.phoneNumber
+                            }
+                            onClick={() => setDeleteTarget(contact)}
                             title="Delete contact"
                             aria-label={`Delete ${contact.name}`}
                           >
-                            <Trash2 className="h-4 w-4 text-rose-500" />
+                            {deleteContact.isPending &&
+                            deleteTarget?.phoneNumber === contact.phoneNumber ? (
+                              <Loader2 className="h-4 w-4 animate-spin text-rose-500" />
+                            ) : (
+                              <Trash2 className="h-4 w-4 text-rose-500" />
+                            )}
                           </Button>
                         </TableCell>
                       </TableRow>
@@ -286,6 +309,23 @@ export default function ContactsPage() {
           )}
         </CardContent>
       </Card>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete contact?"
+        description={
+          deleteTarget
+            ? `Remove ${deleteTarget.name} (${formatPhone(deleteTarget.phoneNumber)}) from your contacts? Future calls from this number will be treated as unknown callers.`
+            : ""
+        }
+        confirmLabel="Delete contact"
+        loadingLabel="Deleting..."
+        isLoading={deleteContact.isPending}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (deleteTarget) deleteContact.mutate(deleteTarget.phoneNumber);
+        }}
+      />
     </div>
   );
 }

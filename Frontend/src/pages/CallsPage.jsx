@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Copy,
   Disc,
+  Loader2,
   MessageSquareText,
   PhoneCall,
   RotateCcw,
@@ -29,6 +30,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   alertLabel,
   cn,
@@ -55,6 +57,7 @@ const TEST_COUNTRY_CODES = [
 export default function CallsPage() {
   const queryClient = useQueryClient();
   const [selectedCallSid, setSelectedCallSid] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [copiedWebhook, setCopiedWebhook] = useState(false);
   const [testCountryCode, setTestCountryCode] = useState("+91");
   const [testPhone, setTestPhone] = useState("");
@@ -96,6 +99,7 @@ export default function CallsPage() {
     mutationFn: (callSid) => api.delete(`/calls/${callSid}`),
     onSuccess: (_data, callSid) => {
       if (selectedCallSid === callSid) setSelectedCallSid(null);
+      setDeleteTarget(null);
       queryClient.invalidateQueries({ queryKey: ["calls"] });
     },
   });
@@ -278,13 +282,18 @@ export default function CallsPage() {
                             {call.isSpam && <Badge variant="danger">Spam</Badge>}
                           </div>
                           <div className="flex items-center gap-1 shrink-0">
-                            <Badge variant={urgencyVariant(call.urgency)}>{call.urgency}</Badge>
+                            {call.callSummaryEnabled !== false && (
+                              <Badge variant={urgencyVariant(call.urgency)}>{call.urgency}</Badge>
+                            )}
                             <Badge variant={statusVariant(call.status)}>{call.status}</Badge>
                           </div>
                         </div>
 
                         <p className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-300 line-clamp-2">
-                          {call.summary || "No summary available."}
+                          {call.summary ||
+                            (call.callSummaryEnabled === false
+                              ? "AI analysis turned off"
+                              : "No summary available.")}
                         </p>
 
                         <div className="flex items-center justify-between gap-2 pt-0.5">
@@ -327,10 +336,15 @@ export default function CallsPage() {
                             <Button
                               variant="ghost"
                               size="sm"
-                              onClick={() => deleteCall.mutate(call.callSid)}
+                              disabled={deleteCall.isPending && deleteTarget?.callSid === call.callSid}
+                              onClick={() => setDeleteTarget(call)}
                               title="Delete call"
                             >
-                              <Trash2 className="h-4 w-4 text-rose-500" />
+                              {deleteCall.isPending && deleteTarget?.callSid === call.callSid ? (
+                                <Loader2 className="h-4 w-4 animate-spin text-rose-500" />
+                              ) : (
+                                <Trash2 className="h-4 w-4 text-rose-500" />
+                              )}
                             </Button>
                           </div>
                         </div>
@@ -378,10 +392,21 @@ export default function CallsPage() {
                               <Badge variant="info">{languageLabel(call.language)}</Badge>
                             </TableCell>
                             <TableCell className="max-w-[240px] truncate text-zinc-600 dark:text-zinc-300">
-                              {call.summary || "--"}
+                              {call.summary ||
+                                (call.callSummaryEnabled === false ? (
+                                  <span className="text-xs text-zinc-400 dark:text-zinc-500">
+                                    AI analysis off
+                                  </span>
+                                ) : (
+                                  "--"
+                                ))}
                             </TableCell>
                             <TableCell>
-                              <Badge variant={urgencyVariant(call.urgency)}>{call.urgency}</Badge>
+                              {call.callSummaryEnabled === false ? (
+                                <span className="text-xs text-zinc-400 dark:text-zinc-500">--</span>
+                              ) : (
+                                <Badge variant={urgencyVariant(call.urgency)}>{call.urgency}</Badge>
+                              )}
                             </TableCell>
                             <TableCell className="font-mono text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
                               {formatDuration(call.durationSeconds)}
@@ -446,10 +471,15 @@ export default function CallsPage() {
                                 <Button
                                   variant="ghost"
                                   size="sm"
-                                  onClick={() => deleteCall.mutate(call.callSid)}
+                                  disabled={deleteCall.isPending && deleteTarget?.callSid === call.callSid}
+                                  onClick={() => setDeleteTarget(call)}
                                   title="Delete call"
                                 >
-                                  <Trash2 className="h-4 w-4 text-rose-500" />
+                                  {deleteCall.isPending && deleteTarget?.callSid === call.callSid ? (
+                                    <Loader2 className="h-4 w-4 animate-spin text-rose-500" />
+                                  ) : (
+                                    <Trash2 className="h-4 w-4 text-rose-500" />
+                                  )}
                                 </Button>
                               </div>
                             </TableCell>
@@ -504,7 +534,10 @@ export default function CallsPage() {
                       Summary
                     </p>
                     <p className="mt-1 text-sm leading-relaxed text-zinc-800 dark:text-zinc-200">
-                      {selectedCall.summary || "No summary available for this call."}
+                      {selectedCall.summary ||
+                        (selectedCall.callSummaryEnabled === false
+                          ? "AI analysis is turned off in Settings."
+                          : "No summary available for this call.")}
                     </p>
                   </div>
 
@@ -657,6 +690,25 @@ export default function CallsPage() {
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete call record?"
+        description={
+          deleteTarget
+            ? `This will permanently delete the call from ${formatPhone(deleteTarget.fromNumber)}${
+                deleteTarget.recordingKey ? " and its cloud audio recording" : ""
+              }. This action cannot be undone.`
+            : ""
+        }
+        confirmLabel="Delete call"
+        loadingLabel="Deleting..."
+        isLoading={deleteCall.isPending}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (deleteTarget) deleteCall.mutate(deleteTarget.callSid);
+        }}
+      />
     </div>
   );
 }

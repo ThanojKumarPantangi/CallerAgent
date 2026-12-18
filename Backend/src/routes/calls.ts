@@ -332,6 +332,10 @@ callsRouter.get("/", async (req: AuthenticatedRequest, res) => {
     webhookUrl: call.webhookUrl || fallbackSnapshot.webhookUrl,
     llmProvider: call.llmProvider || fallbackSnapshot.llmProvider,
     llmModel: call.llmModel || fallbackSnapshot.llmModel,
+    callSummaryEnabled:
+      typeof call.callSummaryEnabled === "boolean"
+        ? call.callSummaryEnabled
+        : fallbackSnapshot.callSummaryEnabled,
     voiceProvider: call.voiceProvider || fallbackSnapshot.voiceProvider,
     recordingEnabled:
       typeof call.recordingEnabled === "boolean"
@@ -425,6 +429,10 @@ callsRouter.get("/:callSid", async (req: AuthenticatedRequest, res) => {
       webhookUrl: call.webhookUrl || fallbackSnapshot.webhookUrl,
       llmProvider: call.llmProvider || fallbackSnapshot.llmProvider,
       llmModel: call.llmModel || fallbackSnapshot.llmModel,
+      callSummaryEnabled:
+        typeof call.callSummaryEnabled === "boolean"
+          ? call.callSummaryEnabled
+          : fallbackSnapshot.callSummaryEnabled,
       voiceProvider: call.voiceProvider || fallbackSnapshot.voiceProvider,
       recordingEnabled:
         typeof call.recordingEnabled === "boolean"

@@ -6,10 +6,10 @@ import { StatCard } from "@/components/dashboard/stat-card";
 import { RecentCalls } from "@/components/dashboard/recent-calls";
 
 export default function DashboardPage() {
-  const { data: calls } = useQuery({
-    queryKey: ["calls", "stats"],
+  const { data: calls, isLoading } = useQuery({
+    queryKey: ["calls", "recent"],
     queryFn: async () => {
-      const res = await api.get("/calls", { params: { limit: 100 } });
+      const res = await api.get("/calls", { params: { limit: 10 } });
       return res.data.calls;
     },
   });
@@ -54,7 +54,7 @@ export default function DashboardPage() {
         <StatCard title="Blocked spam" value={blocked} icon={ShieldAlert} accent="rose" />
       </div>
 
-      <RecentCalls />
+      <RecentCalls calls={calls} isLoading={isLoading} />
     </div>
   );
 }

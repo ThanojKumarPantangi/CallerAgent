@@ -1,6 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import api from "@/lib/api";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import {
   Table,
@@ -20,14 +18,7 @@ import {
   statusVariant,
 } from "@/lib/utils";
 
-export function RecentCalls() {
-  const { data, isLoading } = useQuery({
-    queryKey: ["calls", "recent"],
-    queryFn: async () => {
-      const res = await api.get("/calls", { params: { limit: 10 } });
-      return res.data.calls;
-    },
-  });
+export function RecentCalls({ calls: data, isLoading }) {
 
   return (
     <Card>
@@ -77,12 +68,17 @@ export function RecentCalls() {
                       {formatPhone(call.fromNumber)}
                     </span>
                     <div className="flex items-center gap-1">
-                      <Badge variant={urgencyVariant(call.urgency)}>{call.urgency}</Badge>
+                      {call.callSummaryEnabled !== false && (
+                        <Badge variant={urgencyVariant(call.urgency)}>{call.urgency}</Badge>
+                      )}
                       <Badge variant={statusVariant(call.status)}>{call.status}</Badge>
                     </div>
                   </div>
                   <p className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-300 line-clamp-2">
-                    {call.summary || "No summary available."}
+                    {call.summary ||
+                      (call.callSummaryEnabled === false
+                        ? "AI analysis turned off"
+                        : "No summary available.")}
                   </p>
                   <div className="flex items-center gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
                     <Badge variant="info">{languageLabel(call.language)}</Badge>
@@ -119,10 +115,21 @@ export function RecentCalls() {
                         <Badge variant="info">{languageLabel(call.language)}</Badge>
                       </TableCell>
                       <TableCell className="max-w-[260px] truncate text-zinc-600 dark:text-zinc-300">
-                        {call.summary || "--"}
+                        {call.summary ||
+                          (call.callSummaryEnabled === false ? (
+                            <span className="text-xs text-zinc-400 dark:text-zinc-500">
+                              AI analysis off
+                            </span>
+                          ) : (
+                            "--"
+                          ))}
                       </TableCell>
                       <TableCell>
-                        <Badge variant={urgencyVariant(call.urgency)}>{call.urgency}</Badge>
+                        {call.callSummaryEnabled === false ? (
+                          <span className="text-xs text-zinc-400 dark:text-zinc-500">--</span>
+                        ) : (
+                          <Badge variant={urgencyVariant(call.urgency)}>{call.urgency}</Badge>
+                        )}
                       </TableCell>
                       <TableCell className="font-mono text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
                         {formatDuration(call.durationSeconds)}
