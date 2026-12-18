@@ -18,6 +18,7 @@ export type CallStatus =
 export type CallUrgency = "low" | "medium" | "high";
 
 export interface ICall extends Document {
+  userId: string;
   callSid: string;
   fromNumber: string;
   toNumber: string;
@@ -28,6 +29,8 @@ export interface ICall extends Document {
   transcript: TranscriptEntry[];
   summary: string;
   urgency: CallUrgency;
+  isSpam: boolean;
+  resolved: boolean;
   recordingKey?: string;
   startedAt: Date;
   endedAt?: Date;
@@ -44,6 +47,7 @@ const TranscriptEntrySchema = new Schema<TranscriptEntry>(
 
 const CallSchema = new Schema<ICall>(
   {
+    userId: { type: String, required: true, index: true },
     callSid: { type: String, required: true, unique: true, index: true },
     fromNumber: { type: String, required: true, index: true },
     toNumber: { type: String, required: true },
@@ -62,6 +66,8 @@ const CallSchema = new Schema<ICall>(
     transcript: { type: [TranscriptEntrySchema], default: [] },
     summary: { type: String, default: "" },
     urgency: { type: String, enum: ["low", "medium", "high"], default: "low" },
+    isSpam: { type: Boolean, default: false },
+    resolved: { type: Boolean, default: false },
     recordingKey: { type: String, default: "" },
     startedAt: { type: Date, default: Date.now },
     endedAt: { type: Date },
