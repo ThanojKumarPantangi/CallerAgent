@@ -3,7 +3,8 @@ import twilio from "twilio";
 import { z } from "zod";
 import { getRuntimeConfig } from "../config/runtimeConfig.js";
 import { Call } from "../db/models/Call.js";
-import { requireApiKey } from "../middleware/auth.js";
+import { Contact } from "../db/models/Contact.js";
+import { type AuthenticatedRequest, requireAuth } from "../middleware/auth.js";
 import { deleteCallRecording, getRecordingPlaybackUrl } from "../storage/b2Recorder.js";
 
 const testCallSchema = z.object({
@@ -11,56 +12,229 @@ const testCallSchema = z.object({
 });
 
 export const callsRouter = Router();
-callsRouter.use(requireApiKey);
+callsRouter.use(requireAuth);
 
-callsRouter.post("/test-call", async (req, res) => {
+callsRouter.post("/test-call", async (req: AuthenticatedRequest, res) => {
   const parsed = testCallSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid phone number" });
     return;
   }
 
-  const cfg = await getRuntimeConfig();
-  if (!cfg.twilioAccountSid || !cfg.twilioAuthToken || !cfg.twilioPhoneNumber) {
-    res.status(400).json({ error: "Save Twilio Account SID, Auth Token, and Phone Number in Settings first." });
-    return;
-  }
+  const userId = req.userId!;
+  const cfg = await getRuntimeConfig(userId);
   if (!cfg.publicUrl || cfg.publicUrl.includes("localhost")) {
-    res.status(400).json({ error: "Set a public HTTPS URL (e.g. ngrok) in Settings first." });
+    res.status(400).json({ error: "Set a public HTTPS URL (e.g. Render/ngrok) in Settings first." });
     return;
   }
 
   const baseUrl = cfg.publicUrl.replace(/\/$/, "");
-  const client = twilio(cfg.twilioAccountSid, cfg.twilioAuthToken);
 
   try {
+    if (cfg.telephonyProvider === "plivo") {
+      if (!cfg.plivoAuthId || !cfg.plivoAuthToken || !cfg.plivoPhoneNumber) {
+        res
+          .status(400)
+          .json({ error: "Save Plivo Auth ID, Auth Token, and Phone Number in Settings first." });
+        return;
+      }
+      const auth = Buffer.from(`${cfg.plivoAuthId}:${cfg.plivoAuthToken}`).toString("base64");
+      const plivoRes = await fetch(`https://api.plivo.com/v1/Account/${cfg.plivoAuthId}/Call/`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Basic ${auth}`,
+        },
+        body: JSON.stringify({
+          from: cfg.plivoPhoneNumber,
+          to: parsed.data.toNumber,
+          answer_url: `${baseUrl}/webhooks/plivo/incoming`,
+          answer_method: "POST",
+        }),
+      });
+      if (!plivoRes.ok) {
+        throw new Error(`Plivo call failed: ${plivoRes.status} ${await plivoRes.text()}`);
+      }
+      const data = (await plivoRes.json()) as { request_uuid?: string };
+      if (data.request_uuid) {
+        await Call.findOneAndUpdate(
+          { callSid: data.request_uuid },
+          {
+            userId,
+            callSid: data.request_uuid,
+            fromNumber: cfg.plivoPhoneNumber,
+            toNumber: parsed.data.toNumber,
+            status: "ringing",
+            startedAt: new Date(),
+          },
+          { upsert: true }
+        );
+      }
+      res.status(201).json({ callSid: data.request_uuid ?? "plivo", status: "initiated" });
+      return;
+    }
+
+    if (cfg.telephonyProvider === "exotel") {
+      if (
+        !cfg.exotelAccountSid ||
+        !cfg.exotelApiKey ||
+        !cfg.exotelApiToken ||
+        !cfg.exotelPhoneNumber
+      ) {
+        res.status(400).json({
+          error: "Save Exotel Account SID, API Key, API Token, and Phone Number in Settings first.",
+        });
+        return;
+      }
+      const auth = Buffer.from(`${cfg.exotelApiKey}:${cfg.exotelApiToken}`).toString("base64");
+      const subdomain = cfg.exotelSubdomain || "api.exotel.com";
+      const body = new URLSearchParams({
+        From: parsed.data.toNumber,
+        CallerId: cfg.exotelPhoneNumber,
+        Url: `http://my.exotel.com/${cfg.exotelAccountSid}/exomode/connect`,
+      });
+      const exoRes = await fetch(
+        `https://${subdomain}/v1/Accounts/${cfg.exotelAccountSid}/Calls/connect.json`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Basic ${auth}`,
+            "Content-Type": "application/x-www-form-urlencoded",
+          },
+          body,
+        }
+      );
+      if (!exoRes.ok) {
+        throw new Error(`Exotel call failed: ${exoRes.status} ${await exoRes.text()}`);
+      }
+      const data = (await exoRes.json()) as { Call?: { Sid?: string; Status?: string } };
+      if (data.Call?.Sid) {
+        await Call.findOneAndUpdate(
+          { callSid: data.Call.Sid },
+          {
+            userId,
+            callSid: data.Call.Sid,
+            fromNumber: cfg.exotelPhoneNumber,
+            toNumber: parsed.data.toNumber,
+            status: "ringing",
+            startedAt: new Date(),
+          },
+          { upsert: true }
+        );
+      }
+      res.status(201).json({
+        callSid: data.Call?.Sid ?? "exotel",
+        status: data.Call?.Status ?? "initiated",
+      });
+      return;
+    }
+
+    if (cfg.telephonyProvider === "vobiz") {
+      if (!cfg.vobizAuthId || !cfg.vobizAuthToken || !cfg.vobizPhoneNumber) {
+        res
+          .status(400)
+          .json({ error: "Save Vobiz Auth ID, Auth Token, and Phone Number in Settings first." });
+        return;
+      }
+      const apiBase = (cfg.vobizApiUrl || "https://api.vobiz.ai").replace(/\/$/, "");
+      const auth = Buffer.from(`${cfg.vobizAuthId}:${cfg.vobizAuthToken}`).toString("base64");
+      const vobizRes = await fetch(`${apiBase}/v1/Account/${cfg.vobizAuthId}/Call/`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Basic ${auth}`,
+        },
+        body: JSON.stringify({
+          from: cfg.vobizPhoneNumber,
+          to: parsed.data.toNumber,
+          answer_url: `${baseUrl}/webhooks/vobiz/incoming`,
+          answer_method: "POST",
+        }),
+      });
+      if (!vobizRes.ok) {
+        throw new Error(`Vobiz call failed: ${vobizRes.status} ${await vobizRes.text()}`);
+      }
+      const data = (await vobizRes.json()) as { request_uuid?: string };
+      if (data.request_uuid) {
+        await Call.findOneAndUpdate(
+          { callSid: data.request_uuid },
+          {
+            userId,
+            callSid: data.request_uuid,
+            fromNumber: cfg.vobizPhoneNumber,
+            toNumber: parsed.data.toNumber,
+            status: "ringing",
+            startedAt: new Date(),
+          },
+          { upsert: true }
+        );
+      }
+      res.status(201).json({ callSid: data.request_uuid ?? "vobiz", status: "initiated" });
+      return;
+    }
+
+    // Default: Twilio
+    if (!cfg.twilioAccountSid || !cfg.twilioAuthToken || !cfg.twilioPhoneNumber) {
+      res.status(400).json({
+        error: "Save Twilio Account SID, Auth Token, and Phone Number in Settings first.",
+      });
+      return;
+    }
+    const client = twilio(cfg.twilioAccountSid, cfg.twilioAuthToken);
     const call = await client.calls.create({
       to: parsed.data.toNumber,
       from: cfg.twilioPhoneNumber,
       url: `${baseUrl}/webhooks/voice/incoming`,
     });
+    await Call.findOneAndUpdate(
+      { callSid: call.sid },
+      {
+        userId,
+        callSid: call.sid,
+        fromNumber: cfg.twilioPhoneNumber,
+        toNumber: parsed.data.toNumber,
+        status: "ringing",
+        startedAt: new Date(),
+      },
+      { upsert: true }
+    );
     res.status(201).json({ callSid: call.sid, status: call.status });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Twilio call failed";
+    const message = err instanceof Error ? err.message : "Test call failed";
     res.status(502).json({ error: message });
   }
 });
 
-callsRouter.get("/", async (req, res) => {
+callsRouter.get("/", async (req: AuthenticatedRequest, res) => {
+  const userId = req.userId!;
   const limit = Math.min(Number(req.query.limit ?? 20), 100);
-  const cfg = await getRuntimeConfig();
+  const cfg = await getRuntimeConfig(userId);
   const staleBefore = new Date(Date.now() - (cfg.maxCallDurationSec + 60) * 1000);
 
-  // Auto-close stale active calls when caller hung up mid-Gather without a status callback
   await Call.updateMany(
     {
+      userId,
       status: { $in: ["ringing", "language_selection", "active"] },
       startedAt: { $lt: staleBefore },
     },
     { $set: { status: "completed", endedAt: new Date() } }
   );
 
-  const calls = await Call.find()
+  const query: Record<string, unknown> = { userId };
+  if (typeof req.query.urgency === "string" && req.query.urgency) {
+    query.urgency = req.query.urgency;
+  }
+  if (typeof req.query.language === "string" && req.query.language) {
+    query.language = req.query.language;
+  }
+  if (req.query.resolved === "true" || req.query.resolved === "false") {
+    query.resolved = req.query.resolved === "true";
+  }
+  if (req.query.spam === "true" || req.query.spam === "false") {
+    query.isSpam = req.query.spam === "true";
+  }
+
+  const calls = await Call.find(query)
     .sort({ startedAt: -1 })
     .limit(limit)
     .select("-transcript")
@@ -68,8 +242,16 @@ callsRouter.get("/", async (req, res) => {
   res.json({ calls });
 });
 
-callsRouter.get("/:callSid", async (req, res) => {
-  const call = await Call.findOne({ callSid: req.params.callSid }).lean();
+callsRouter.patch("/:callSid/resolve", async (req: AuthenticatedRequest, res) => {
+  const resolved = Boolean(req.body?.resolved);
+  const call = await Call.findOneAndUpdate(
+    { userId: req.userId!, callSid: req.params.callSid },
+    { $set: { resolved } },
+    { new: true }
+  )
+    .select("-transcript")
+    .lean();
+
   if (!call) {
     res.status(404).json({ error: "Call not found" });
     return;
@@ -77,14 +259,54 @@ callsRouter.get("/:callSid", async (req, res) => {
   res.json({ call });
 });
 
-callsRouter.get("/:callSid/recording", async (req, res) => {
-  const call = await Call.findOne({ callSid: req.params.callSid }).lean();
+callsRouter.post("/:callSid/block", async (req: AuthenticatedRequest, res) => {
+  const userId = req.userId!;
+  const call = await Call.findOneAndUpdate(
+    { userId, callSid: req.params.callSid },
+    { $set: { isSpam: true, resolved: true } },
+    { new: true }
+  ).lean();
+
+  if (!call) {
+    res.status(404).json({ error: "Call not found" });
+    return;
+  }
+
+  if (call.fromNumber) {
+    await Contact.findOneAndUpdate(
+      { userId, phoneNumber: call.fromNumber },
+      {
+        userId,
+        phoneNumber: call.fromNumber,
+        name: "Blocked Spam",
+        type: "blocklist",
+        notes: "Blocked from Call History",
+      },
+      { upsert: true }
+    );
+  }
+
+  res.json({ status: "blocked", phoneNumber: call.fromNumber });
+});
+
+callsRouter.get("/:callSid", async (req: AuthenticatedRequest, res) => {
+  const call = await Call.findOne({ userId: req.userId!, callSid: req.params.callSid }).lean();
+  if (!call) {
+    res.status(404).json({ error: "Call not found" });
+    return;
+  }
+  res.json({ call });
+});
+
+callsRouter.get("/:callSid/recording", async (req: AuthenticatedRequest, res) => {
+  const userId = req.userId!;
+  const call = await Call.findOne({ userId, callSid: req.params.callSid }).lean();
   if (!call || !call.recordingKey) {
     res.status(404).json({ error: "Recording not found" });
     return;
   }
 
-  const cfg = await getRuntimeConfig();
+  const cfg = await getRuntimeConfig(userId);
   const url = await getRecordingPlaybackUrl(call.recordingKey, cfg);
   if (!url) {
     res.status(503).json({ error: "Backblaze B2 is not configured" });
@@ -94,8 +316,9 @@ callsRouter.get("/:callSid/recording", async (req, res) => {
   res.json({ url });
 });
 
-callsRouter.delete("/:callSid", async (req, res) => {
-  const deleted = await Call.findOneAndDelete({ callSid: req.params.callSid }).lean();
+callsRouter.delete("/:callSid", async (req: AuthenticatedRequest, res) => {
+  const userId = req.userId!;
+  const deleted = await Call.findOneAndDelete({ userId, callSid: req.params.callSid }).lean();
   if (!deleted) {
     res.status(404).json({ error: "Call not found" });
     return;
@@ -103,7 +326,7 @@ callsRouter.delete("/:callSid", async (req, res) => {
 
   if (deleted.recordingKey) {
     try {
-      const cfg = await getRuntimeConfig();
+      const cfg = await getRuntimeConfig(userId);
       await deleteCallRecording(deleted.recordingKey, cfg);
     } catch (err) {
       console.error("[calls] Failed to delete B2 recording:", err);
