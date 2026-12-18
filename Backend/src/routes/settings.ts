@@ -6,7 +6,7 @@ import {
   SECRET_FIELDS,
 } from "../config/runtimeConfig.js";
 import { getOrCreateSettings, Settings } from "../db/models/Settings.js";
-import { requireApiKey } from "../middleware/auth.js";
+import { type AuthenticatedRequest, requireAuth } from "../middleware/auth.js";
 import { encryptSecret } from "../utils/crypto.js";
 
 const updateSettingsSchema = z.object({
@@ -18,23 +18,41 @@ const updateSettingsSchema = z.object({
   customInstructions: z.string().max(1000).optional(),
 
   publicUrl: z.string().url().or(z.literal("")).optional(),
+  telephonyProvider: z.enum(["twilio", "plivo", "exotel", "vobiz"]).optional(),
+
   validateTwilioSignature: z.boolean().optional(),
   twilioPhoneNumber: z.string().max(30).optional(),
+
+  plivoPhoneNumber: z.string().max(30).optional(),
+  exotelPhoneNumber: z.string().max(30).optional(),
+  exotelSubdomain: z.string().max(100).optional(),
+  vobizPhoneNumber: z.string().max(30).optional(),
+  vobizApiUrl: z.string().url().or(z.literal("")).optional(),
 
   llmProvider: z.enum(["openai", "anthropic", "gemini"]).optional(),
   llmModel: z.string().min(1).max(100).optional(),
   voiceProvider: z.enum(["sarvam", "google", "deepgram_elevenlabs"]).optional(),
   elevenLabsVoiceId: z.string().max(100).optional(),
 
-  // Backblaze B2 Recording
   recordingEnabled: z.boolean().optional(),
   b2Endpoint: z.string().url().or(z.literal("")).optional(),
   b2Region: z.string().max(50).optional(),
   b2Bucket: z.string().max(100).optional(),
 
-  // Optional encrypted secrets (only updated when a non-empty string is provided)
+  telegramChatId: z.string().max(64).optional(),
+  notifyEmail: z.string().email().or(z.literal("")).optional(),
+  autoBlockSpam: z.boolean().optional(),
+
+  // Optional encrypted secrets
   twilioAccountSid: z.string().optional(),
   twilioAuthToken: z.string().optional(),
+  plivoAuthId: z.string().optional(),
+  plivoAuthToken: z.string().optional(),
+  exotelAccountSid: z.string().optional(),
+  exotelApiKey: z.string().optional(),
+  exotelApiToken: z.string().optional(),
+  vobizAuthId: z.string().optional(),
+  vobizAuthToken: z.string().optional(),
   openAiApiKey: z.string().optional(),
   anthropicApiKey: z.string().optional(),
   geminiApiKey: z.string().optional(),
@@ -44,24 +62,28 @@ const updateSettingsSchema = z.object({
   elevenLabsApiKey: z.string().optional(),
   b2KeyId: z.string().optional(),
   b2ApplicationKey: z.string().optional(),
+  telegramBotToken: z.string().optional(),
+  resendApiKey: z.string().optional(),
+  googleCalendarIcsUrl: z.string().optional(),
 });
 
 export const settingsRouter = Router();
-settingsRouter.use(requireApiKey);
+settingsRouter.use(requireAuth);
 
-settingsRouter.get("/", async (_req, res) => {
-  const settings = await getSanitizedDashboardSettings();
+settingsRouter.get("/", async (req: AuthenticatedRequest, res) => {
+  const settings = await getSanitizedDashboardSettings(req.userId!);
   res.json({ settings });
 });
 
-settingsRouter.patch("/", async (req, res) => {
+settingsRouter.patch("/", async (req: AuthenticatedRequest, res) => {
   const parsed = updateSettingsSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.flatten() });
     return;
   }
 
-  await getOrCreateSettings();
+  const userId = req.userId!;
+  await getOrCreateSettings(userId);
 
   const updatePayload: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(parsed.data)) {
@@ -75,9 +97,9 @@ settingsRouter.patch("/", async (req, res) => {
     }
   }
 
-  await Settings.findOneAndUpdate({ singletonKey: "default" }, { $set: updatePayload }, { new: true });
-  invalidateRuntimeConfig();
+  await Settings.findOneAndUpdate({ userId }, { $set: updatePayload }, { new: true });
+  invalidateRuntimeConfig(userId);
 
-  const settings = await getSanitizedDashboardSettings();
+  const settings = await getSanitizedDashboardSettings(userId);
   res.json({ settings });
 });
