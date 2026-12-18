@@ -9,6 +9,8 @@ dist/
 build/
 .eggs/
 
+.agents
+
 # Virtual environments
 .venv/
 venv/
