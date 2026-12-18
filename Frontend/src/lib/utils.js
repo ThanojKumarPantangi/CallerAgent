@@ -70,3 +70,80 @@ export function statusVariant(status) {
       return "default";
   }
 }
+
+export function telephonyLabel(provider) {
+  switch (provider) {
+    case "twilio":
+      return "Twilio";
+    case "plivo":
+      return "Plivo";
+    case "exotel":
+      return "Exotel";
+    case "vobiz":
+      return "Vobiz";
+    default:
+      return provider || "Unknown";
+  }
+}
+
+export function llmLabel(provider) {
+  switch (provider) {
+    case "openai":
+      return "OpenAI";
+    case "anthropic":
+      return "Anthropic (Claude)";
+    case "gemini":
+      return "Google Gemini";
+    default:
+      return provider || "Unknown";
+  }
+}
+
+export function voiceLabel(provider) {
+  switch (provider) {
+    case "sarvam":
+      return { name: "Sarvam AI", detail: "STT + TTS (6 Indian languages)" };
+    case "google":
+      return { name: "Google Cloud", detail: "Cloud STT + TTS" };
+    case "deepgram_elevenlabs":
+      return { name: "Deepgram + ElevenLabs", detail: "Deepgram STT · ElevenLabs TTS" };
+    default:
+      return { name: provider || "Unknown", detail: "STT / TTS" };
+  }
+}
+
+export function shortWebhookPath(webhookUrl) {
+  if (!webhookUrl) return "--";
+  try {
+    if (webhookUrl.startsWith("http")) {
+      return new URL(webhookUrl).pathname;
+    }
+  } catch {
+    // ignore invalid URL
+  }
+  return webhookUrl;
+}
+
+export function alertLabel(alertChannel, alertTargets = []) {
+  if (alertChannel === "off") {
+    return { title: "Off", detail: "Disabled in Settings" };
+  }
+  const hasTg = alertTargets.includes("telegram");
+  const hasEmail = alertTargets.includes("email");
+  if (hasTg && hasEmail) {
+    return { title: "Telegram + Email", detail: "Instant alerts enabled" };
+  }
+  if (hasTg) {
+    return {
+      title: "Telegram",
+      detail: alertChannel === "telegram" ? "Telegram only" : "Instant alert enabled",
+    };
+  }
+  if (hasEmail) {
+    return {
+      title: "Email (Resend)",
+      detail: alertChannel === "email" ? "Email only" : "Instant alert enabled",
+    };
+  }
+  return { title: "Not configured", detail: "No alert channel set" };
+}

@@ -1,13 +1,20 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  AudioLines,
   Ban,
+  Bell,
+  Bot,
+  Check,
   CheckCircle2,
+  Copy,
+  Disc,
   MessageSquareText,
   PhoneCall,
   RotateCcw,
   Trash2,
   Volume2,
+  Webhook,
   X,
 } from "lucide-react";
 import api from "@/lib/api";
@@ -23,14 +30,19 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
+  alertLabel,
   cn,
   formatPhone,
   formatDate,
   formatDuration,
   LANGUAGE_LABELS,
   languageLabel,
-  urgencyVariant,
+  llmLabel,
+  shortWebhookPath,
   statusVariant,
+  telephonyLabel,
+  urgencyVariant,
+  voiceLabel,
 } from "@/lib/utils";
 
 const TEST_COUNTRY_CODES = [
@@ -43,6 +55,7 @@ const TEST_COUNTRY_CODES = [
 export default function CallsPage() {
   const queryClient = useQueryClient();
   const [selectedCallSid, setSelectedCallSid] = useState(null);
+  const [copiedWebhook, setCopiedWebhook] = useState(false);
   const [testCountryCode, setTestCountryCode] = useState("+91");
   const [testPhone, setTestPhone] = useState("");
   const [filterMode, setFilterMode] = useState("all"); // all | unresolved | high | spam
@@ -136,33 +149,35 @@ export default function CallsPage() {
             </p>
           </div>
           <form
-            className="flex flex-wrap items-center gap-2"
+            className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center"
             onSubmit={(e) => {
               e.preventDefault();
               triggerTestCall.mutate();
             }}
           >
-            <select
-              aria-label="Country Code"
-              className="rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-sm text-zinc-900 focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 dark:border-white/[0.1] dark:bg-[#181B24] dark:text-[#F4F5F7]"
-              value={testCountryCode}
-              onChange={(e) => setTestCountryCode(e.target.value)}
-            >
-              {TEST_COUNTRY_CODES.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-            <input
-              type="tel"
-              placeholder="Phone number"
-              className="w-44 rounded-lg border border-zinc-200 bg-white px-3 py-2 font-mono text-sm text-zinc-900 placeholder:font-sans placeholder:text-zinc-400 focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 dark:border-white/[0.1] dark:bg-[#181B24] dark:text-[#F4F5F7] dark:placeholder:text-zinc-500"
-              value={testPhone}
-              onChange={(e) => setTestPhone(e.target.value)}
-              required
-            />
-            <Button type="submit" disabled={triggerTestCall.isPending}>
+            <div className="flex w-full items-center gap-2 sm:w-auto">
+              <select
+                aria-label="Country Code"
+                className="shrink-0 rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-sm text-zinc-900 focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 dark:border-white/[0.1] dark:bg-[#181B24] dark:text-[#F4F5F7]"
+                value={testCountryCode}
+                onChange={(e) => setTestCountryCode(e.target.value)}
+              >
+                {TEST_COUNTRY_CODES.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="tel"
+                placeholder="Phone number"
+                className="min-w-0 flex-1 sm:w-44 sm:flex-none rounded-lg border border-zinc-200 bg-white px-3 py-2 font-mono text-sm text-zinc-900 placeholder:font-sans placeholder:text-zinc-400 focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 dark:border-white/[0.1] dark:bg-[#181B24] dark:text-[#F4F5F7] dark:placeholder:text-zinc-500"
+                value={testPhone}
+                onChange={(e) => setTestPhone(e.target.value)}
+                required
+              />
+            </div>
+            <Button type="submit" className="w-full sm:w-auto" disabled={triggerTestCall.isPending}>
               <PhoneCall className="mr-2 h-4 w-4" />
               {triggerTestCall.isPending ? "Calling..." : "Place test call"}
             </Button>
@@ -181,8 +196,8 @@ export default function CallsPage() {
       </Card>
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex flex-wrap gap-1.5 rounded-lg border border-zinc-200 bg-white p-1 dark:border-white/[0.08] dark:bg-[#11131A]">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="inline-flex w-full sm:w-auto overflow-x-auto gap-1 rounded-lg border border-zinc-200 bg-white p-1 dark:border-white/[0.08] dark:bg-[#11131A]">
           {[
             { id: "all", label: "All calls" },
             { id: "unresolved", label: "Unresolved" },
@@ -196,7 +211,7 @@ export default function CallsPage() {
                 type="button"
                 onClick={() => setFilterMode(tab.id)}
                 className={cn(
-                  "rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                  "flex-1 sm:flex-none whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
                   active
                     ? "bg-teal-600 text-white dark:bg-teal-500 dark:text-[#042F2E] font-semibold"
                     : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-zinc-100"
@@ -210,7 +225,7 @@ export default function CallsPage() {
 
         <select
           aria-label="Filter by language"
-          className="rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs sm:text-sm text-zinc-900 focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 dark:border-white/[0.1] dark:bg-[#11131A] dark:text-[#F4F5F7]"
+          className="w-full sm:w-auto rounded-lg border border-zinc-200 bg-white px-3 py-2 sm:py-1.5 text-xs sm:text-sm text-zinc-900 focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 dark:border-white/[0.1] dark:bg-[#11131A] dark:text-[#F4F5F7]"
           value={languageFilter}
           onChange={(e) => setLanguageFilter(e.target.value)}
         >
@@ -227,7 +242,7 @@ export default function CallsPage() {
       <div
         className={cn(
           "grid grid-cols-1 gap-6 items-start",
-          selectedCallSid && "xl:grid-cols-[1fr_400px]"
+          selectedCallSid && "xl:grid-cols-[1fr_430px]"
         )}
       >
         <Card className="min-w-0">
@@ -236,59 +251,54 @@ export default function CallsPage() {
               <div className="flex items-center justify-center py-16">
                 <div className="h-6 w-6 animate-spin rounded-full border-2 border-teal-500 border-t-transparent" />
               </div>
+            ) : calls.length === 0 ? (
+              <div className="py-12 px-4 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                No calls match this filter.
+              </div>
             ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Caller</TableHead>
-                    <TableHead>Language</TableHead>
-                    <TableHead>Summary</TableHead>
-                    <TableHead>Urgency</TableHead>
-                    <TableHead>Duration</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Time</TableHead>
-                    <TableHead className="w-36 text-right"></TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
+              <>
+                {/* Mobile Card List (< md) */}
+                <div className="divide-y divide-zinc-200 dark:divide-white/[0.06] md:hidden">
                   {calls.map((call) => {
                     const isSelected = selectedCallSid === call.callSid;
                     return (
-                      <TableRow
+                      <div
                         key={call._id}
+                        onClick={() => setSelectedCallSid(isSelected ? null : call.callSid)}
                         className={cn(
+                          "p-4 space-y-2.5 transition-colors cursor-pointer active:bg-zinc-50 dark:active:bg-white/[0.03]",
                           isSelected && "bg-teal-50/60 dark:bg-teal-500/[0.06]"
                         )}
                       >
-                        <TableCell className="font-mono text-xs font-medium">
-                          <div className="flex items-center gap-2">
-                            <span>{formatPhone(call.fromNumber)}</span>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                            <span className="font-mono text-xs font-semibold text-zinc-900 dark:text-[#F4F5F7]">
+                              {formatPhone(call.fromNumber)}
+                            </span>
                             {call.isSpam && <Badge variant="danger">Spam</Badge>}
                           </div>
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="info">{languageLabel(call.language)}</Badge>
-                        </TableCell>
-                        <TableCell className="max-w-[240px] truncate text-zinc-600 dark:text-zinc-300">
-                          {call.summary || "--"}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={urgencyVariant(call.urgency)}>{call.urgency}</Badge>
-                        </TableCell>
-                        <TableCell className="font-mono text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
-                          {formatDuration(call.durationSeconds)}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1 shrink-0">
+                            <Badge variant={urgencyVariant(call.urgency)}>{call.urgency}</Badge>
                             <Badge variant={statusVariant(call.status)}>{call.status}</Badge>
-                            {call.resolved && <Badge variant="success">Resolved</Badge>}
                           </div>
-                        </TableCell>
-                        <TableCell className="text-xs text-zinc-500 dark:text-zinc-400">
-                          {formatDate(call.startedAt)}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="inline-flex items-center gap-0.5">
+                        </div>
+
+                        <p className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-300 line-clamp-2">
+                          {call.summary || "No summary available."}
+                        </p>
+
+                        <div className="flex items-center justify-between gap-2 pt-0.5">
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                            <Badge variant="info">{languageLabel(call.language)}</Badge>
+                            <span className="font-mono tabular-nums">
+                              {formatDuration(call.durationSeconds)}
+                            </span>
+                            <span>· {formatDate(call.startedAt)}</span>
+                          </div>
+                          <div
+                            className="inline-flex items-center gap-0.5 shrink-0"
+                            onClick={(e) => e.stopPropagation()}
+                          >
                             <Button
                               variant="ghost"
                               size="sm"
@@ -314,24 +324,6 @@ export default function CallsPage() {
                             >
                               <Ban className="h-4 w-4 text-amber-500" />
                             </Button>
-                            {call.recordingKey && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => setSelectedCallSid(call.callSid)}
-                                title="Listen to recording"
-                              >
-                                <Volume2 className="h-4 w-4 text-emerald-500" />
-                              </Button>
-                            )}
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => setSelectedCallSid(call.callSid)}
-                              title="View transcript"
-                            >
-                              <MessageSquareText className="h-4 w-4 text-teal-500" />
-                            </Button>
                             <Button
                               variant="ghost"
                               size="sm"
@@ -341,36 +333,153 @@ export default function CallsPage() {
                               <Trash2 className="h-4 w-4 text-rose-500" />
                             </Button>
                           </div>
-                        </TableCell>
-                      </TableRow>
+                        </div>
+                      </div>
                     );
                   })}
-                  {calls.length === 0 && (
-                    <TableRow>
-                      <TableCell
-                        colSpan={8}
-                        className="py-12 text-center text-sm text-zinc-500 dark:text-zinc-400"
-                      >
-                        No calls match this filter.
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </TableBody>
-              </Table>
+                </div>
+
+                {/* Desktop & Tablet Table (md+) */}
+                <div className="hidden md:block">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Caller</TableHead>
+                        <TableHead>Language</TableHead>
+                        <TableHead>Summary</TableHead>
+                        <TableHead>Urgency</TableHead>
+                        <TableHead>Duration</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Time</TableHead>
+                        <TableHead className="w-36 text-right"></TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {calls.map((call) => {
+                        const isSelected = selectedCallSid === call.callSid;
+                        return (
+                          <TableRow
+                            key={call._id}
+                            onClick={() =>
+                              setSelectedCallSid(isSelected ? null : call.callSid)
+                            }
+                            className={cn(
+                              "cursor-pointer transition-colors hover:bg-zinc-50 dark:hover:bg-white/[0.03]",
+                              isSelected && "bg-teal-50/60 dark:bg-teal-500/[0.06]"
+                            )}
+                          >
+                            <TableCell className="font-mono text-xs font-medium">
+                              <div className="flex items-center gap-2">
+                                <span>{formatPhone(call.fromNumber)}</span>
+                                {call.isSpam && <Badge variant="danger">Spam</Badge>}
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant="info">{languageLabel(call.language)}</Badge>
+                            </TableCell>
+                            <TableCell className="max-w-[240px] truncate text-zinc-600 dark:text-zinc-300">
+                              {call.summary || "--"}
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant={urgencyVariant(call.urgency)}>{call.urgency}</Badge>
+                            </TableCell>
+                            <TableCell className="font-mono text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
+                              {formatDuration(call.durationSeconds)}
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex items-center gap-1.5">
+                                <Badge variant={statusVariant(call.status)}>{call.status}</Badge>
+                                {call.resolved && <Badge variant="success">Resolved</Badge>}
+                              </div>
+                            </TableCell>
+                            <TableCell className="text-xs text-zinc-500 dark:text-zinc-400">
+                              {formatDate(call.startedAt)}
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <div
+                                className="inline-flex items-center gap-0.5"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() =>
+                                    toggleResolve.mutate({
+                                      callSid: call.callSid,
+                                      resolved: !call.resolved,
+                                    })
+                                  }
+                                  title={call.resolved ? "Mark unresolved" : "Mark resolved"}
+                                >
+                                  {call.resolved ? (
+                                    <RotateCcw className="h-4 w-4 text-zinc-400" />
+                                  ) : (
+                                    <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                                  )}
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => blockCaller.mutate(call.callSid)}
+                                  title="Block caller as spam"
+                                >
+                                  <Ban className="h-4 w-4 text-amber-500" />
+                                </Button>
+                                {call.recordingKey && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => setSelectedCallSid(call.callSid)}
+                                    title="Listen to recording"
+                                  >
+                                    <Volume2 className="h-4 w-4 text-emerald-500" />
+                                  </Button>
+                                )}
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => setSelectedCallSid(call.callSid)}
+                                  title="View transcript"
+                                >
+                                  <MessageSquareText className="h-4 w-4 text-teal-500" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => deleteCall.mutate(call.callSid)}
+                                  title="Delete call"
+                                >
+                                  <Trash2 className="h-4 w-4 text-rose-500" />
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+              </>
             )}
           </CardContent>
         </Card>
 
         {selectedCallSid && (
-          <Card className="xl:sticky xl:top-6">
-            <CardHeader className="flex flex-row items-start justify-between gap-2">
+          <div className="fixed inset-0 z-50 flex justify-end xl:static xl:inset-auto xl:z-auto xl:block">
+            <div
+              className="fixed inset-0 bg-black/60 backdrop-blur-xs xl:hidden"
+              onClick={() => setSelectedCallSid(null)}
+              aria-hidden="true"
+            />
+            <Card className="relative z-10 flex h-full w-full max-w-md flex-col rounded-none border-y-0 border-r-0 shadow-2xl xl:sticky xl:top-6 xl:h-auto xl:max-w-none xl:rounded-xl xl:border xl:shadow-none">
+            <CardHeader className="flex flex-row items-start justify-between gap-2 pb-3">
               <div className="min-w-0">
                 <h3 className="text-base font-semibold text-zinc-900 dark:text-[#F4F5F7] truncate">
                   {selectedCall ? formatPhone(selectedCall.fromNumber) : selectedCallSid}
                 </h3>
                 {selectedCall && (
                   <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                    {languageLabel(selectedCall.language)}, {selectedCall.turnCount} turns,{" "}
+                    {languageLabel(selectedCall.language)} · {selectedCall.turnCount} turns ·{" "}
                     <span className="font-mono tabular-nums">
                       {formatDuration(selectedCall.durationSeconds)}
                     </span>
@@ -381,12 +490,128 @@ export default function CallsPage() {
                 variant="ghost"
                 size="sm"
                 onClick={() => setSelectedCallSid(null)}
-                aria-label="Close transcript"
+                aria-label="Close call inspector"
               >
                 <X className="h-4 w-4" />
               </Button>
             </CardHeader>
-            <CardContent className="space-y-4 max-h-[70vh] overflow-y-auto">
+            <CardContent className="flex-1 space-y-4 overflow-y-auto xl:max-h-[75vh]">
+              {selectedCall && (
+                <>
+                  {/* AI Summary */}
+                  <div className="rounded-lg border border-zinc-200/80 bg-zinc-50/80 p-3 dark:border-white/[0.08] dark:bg-[#181B24]">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+                      Summary
+                    </p>
+                    <p className="mt-1 text-sm leading-relaxed text-zinc-800 dark:text-zinc-200">
+                      {selectedCall.summary || "No summary available for this call."}
+                    </p>
+                  </div>
+
+                  {/* Provider & Webhook Stack (2x2 compact grid) */}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="rounded-lg border border-zinc-200/80 bg-white p-2.5 dark:border-white/[0.08] dark:bg-[#141720]">
+                      <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                        <span className="inline-flex items-center gap-1">
+                          <Webhook className="h-3.5 w-3.5 text-teal-500" />
+                          Telephony & Webhook
+                        </span>
+                        {selectedCall.webhookUrl && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(selectedCall.webhookUrl);
+                              setCopiedWebhook(true);
+                              setTimeout(() => setCopiedWebhook(false), 1500);
+                            }}
+                            className="rounded p-0.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
+                            title={selectedCall.webhookUrl}
+                            aria-label="Copy webhook URL"
+                          >
+                            {copiedWebhook ? (
+                              <Check className="h-3 w-3 text-emerald-500" />
+                            ) : (
+                              <Copy className="h-3 w-3" />
+                            )}
+                          </button>
+                        )}
+                      </div>
+                      <p className="mt-1 text-xs font-semibold text-zinc-900 dark:text-[#F4F5F7]">
+                        {telephonyLabel(selectedCall.telephonyProvider)}
+                      </p>
+                      <p
+                        className="mt-0.5 truncate font-mono text-[11px] text-zinc-500 dark:text-zinc-400"
+                        title={selectedCall.webhookUrl}
+                      >
+                        {shortWebhookPath(selectedCall.webhookUrl)}
+                      </p>
+                    </div>
+
+                    <div className="rounded-lg border border-zinc-200/80 bg-white p-2.5 dark:border-white/[0.08] dark:bg-[#141720]">
+                      <div className="flex items-center gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                        <Bot className="h-3.5 w-3.5 text-teal-500" />
+                        <span>AI / LLM Provider</span>
+                      </div>
+                      <p className="mt-1 text-xs font-semibold text-zinc-900 dark:text-[#F4F5F7]">
+                        {llmLabel(selectedCall.llmProvider)}
+                      </p>
+                      <p className="mt-0.5 truncate font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {selectedCall.llmModel || "default"}
+                      </p>
+                    </div>
+
+                    <div className="rounded-lg border border-zinc-200/80 bg-white p-2.5 dark:border-white/[0.08] dark:bg-[#141720]">
+                      <div className="flex items-center gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                        <AudioLines className="h-3.5 w-3.5 text-teal-500" />
+                        <span>Voice (STT / TTS)</span>
+                      </div>
+                      <p className="mt-1 text-xs font-semibold text-zinc-900 dark:text-[#F4F5F7]">
+                        {voiceLabel(selectedCall.voiceProvider).name}
+                      </p>
+                      <p className="mt-0.5 truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {voiceLabel(selectedCall.voiceProvider).detail}
+                      </p>
+                    </div>
+
+                    <div className="rounded-lg border border-zinc-200/80 bg-white p-2.5 dark:border-white/[0.08] dark:bg-[#141720]">
+                      <div className="flex items-center gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                        <Disc className="h-3.5 w-3.5 text-teal-500" />
+                        <span>Call Recording</span>
+                      </div>
+                      <p className="mt-1 text-xs font-semibold text-zinc-900 dark:text-[#F4F5F7]">
+                        {selectedCall.recordingKey
+                          ? "Recorded (B2)"
+                          : selectedCall.recordingEnabled
+                            ? "Enabled · No audio"
+                            : "Disabled"}
+                      </p>
+                      <p className="mt-0.5 truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {selectedCall.recordingKey
+                          ? "Play audio below"
+                          : selectedCall.recordingEnabled
+                            ? "Call had no stream audio"
+                            : "Off in Settings"}
+                      </p>
+                    </div>
+
+                    <div className="col-span-2 flex items-center justify-between gap-2 rounded-lg border border-zinc-200/80 bg-white px-2.5 py-2 dark:border-white/[0.08] dark:bg-[#141720]">
+                      <div className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                        <Bell className="h-3.5 w-3.5 text-teal-500" />
+                        <span>Call Alerts</span>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-xs font-semibold text-zinc-900 dark:text-[#F4F5F7]">
+                          {alertLabel(selectedCall.alertChannel, selectedCall.alertTargets).title}
+                        </span>
+                        <span className="ml-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                          · {alertLabel(selectedCall.alertChannel, selectedCall.alertTargets).detail}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+
               {recordingData?.url && (
                 <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 dark:border-white/[0.08] dark:bg-[#181B24]">
                   <p className="mb-2 text-xs font-medium text-zinc-600 dark:text-zinc-300">
@@ -395,34 +620,41 @@ export default function CallsPage() {
                   <audio controls src={recordingData.url} className="w-full" />
                 </div>
               )}
-              {loadingDetail ? (
-                <p className="text-sm text-zinc-500 dark:text-zinc-400">Loading transcript...</p>
-              ) : selectedCall?.transcript && selectedCall.transcript.length > 0 ? (
-                <div className="space-y-2.5">
-                  {selectedCall.transcript.map((entry, idx) => (
-                    <div
-                      key={idx}
-                      className={cn(
-                        "rounded-lg px-3.5 py-2.5 text-sm leading-relaxed",
-                        entry.role === "caller"
-                          ? "bg-zinc-100 text-zinc-900 dark:bg-[#181B24] dark:text-zinc-100"
-                          : "border border-teal-200/70 bg-teal-50/70 text-teal-950 dark:border-teal-500/20 dark:bg-teal-500/10 dark:text-teal-100"
-                      )}
-                    >
-                      <span className="block text-xs font-semibold capitalize text-zinc-500 dark:text-zinc-400 mb-0.5">
-                        {entry.role}
-                      </span>
-                      <span>{entry.text}</span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm text-zinc-500 dark:text-zinc-400">
-                  No transcript recorded for this call.
+
+              <div>
+                <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+                  Transcript
                 </p>
-              )}
+                {loadingDetail ? (
+                  <p className="text-sm text-zinc-500 dark:text-zinc-400">Loading transcript...</p>
+                ) : selectedCall?.transcript && selectedCall.transcript.length > 0 ? (
+                  <div className="space-y-2.5">
+                    {selectedCall.transcript.map((entry, idx) => (
+                      <div
+                        key={idx}
+                        className={cn(
+                          "rounded-lg px-3.5 py-2.5 text-sm leading-relaxed",
+                          entry.role === "caller"
+                            ? "bg-zinc-100 text-zinc-900 dark:bg-[#181B24] dark:text-zinc-100"
+                            : "border border-teal-200/70 bg-teal-50/70 text-teal-950 dark:border-teal-500/20 dark:bg-teal-500/10 dark:text-teal-100"
+                        )}
+                      >
+                        <span className="block text-xs font-semibold capitalize text-zinc-500 dark:text-zinc-400 mb-0.5">
+                          {entry.role}
+                        </span>
+                        <span>{entry.text}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                    No transcript recorded for this call.
+                  </p>
+                )}
+              </div>
             </CardContent>
           </Card>
+          </div>
         )}
       </div>
     </div>
