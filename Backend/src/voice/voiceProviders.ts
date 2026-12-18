@@ -1,12 +1,15 @@
-import { getRuntimeConfig } from "../config/runtimeConfig.js";
+import type { RuntimeConfig } from "../config/runtimeConfig.js";
 import type { LanguageOption } from "../config/languages.js";
 import { mulawToPcm, pcmToMulaw, pcmToWav } from "./audioConverter.js";
 
 /**
  * Transcribe 8kHz mu-law audio bytes into text for the selected language.
  */
-export async function transcribeAudio(mulawAudio: Buffer, lang: LanguageOption): Promise<string> {
-  const cfg = await getRuntimeConfig();
+export async function transcribeAudio(
+  mulawAudio: Buffer,
+  lang: LanguageOption,
+  cfg: RuntimeConfig
+): Promise<string> {
   const pcm = mulawToPcm(mulawAudio);
   const wav = pcmToWav(pcm, 8000, 1);
 
@@ -74,8 +77,11 @@ export async function transcribeAudio(mulawAudio: Buffer, lang: LanguageOption):
 /**
  * Synthesize text into 8kHz G.711 mu-law audio bytes ready for Twilio Media Streams.
  */
-export async function synthesizeSpeechMulaw(text: string, lang: LanguageOption): Promise<Buffer> {
-  const cfg = await getRuntimeConfig();
+export async function synthesizeSpeechMulaw(
+  text: string,
+  lang: LanguageOption,
+  cfg: RuntimeConfig
+): Promise<Buffer> {
 
   if (cfg.voiceProvider === "sarvam") {
     if (!cfg.sarvamApiKey) throw new Error("SARVAM_API_KEY is not configured");

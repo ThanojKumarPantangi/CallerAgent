@@ -1,9 +1,8 @@
-import type { Server as HttpServer } from "node:http";
-import twilio from "twilio";
 import { WebSocket, WebSocketServer } from "ws";
+import twilio from "twilio";
 import { generateChatReply, summarizeCallTranscript, type ChatMessage } from "../ai/llm.js";
 import { buildAgentSystemPrompt } from "../ai/prompts.js";
-import { getRuntimeConfig } from "../config/runtimeConfig.js";
+import { getRuntimeConfig, resolveUserIdForCall, type RuntimeConfig } from "../config/runtimeConfig.js";
 import { DEFAULT_LANGUAGE, getLanguageByCode, type LanguageOption } from "../config/languages.js";
 import { Call, type TranscriptEntry } from "../db/models/Call.js";
 import { Contact } from "../db/models/Contact.js";
@@ -57,12 +56,13 @@ function sendMulawAudioToTwilio(ws: WebSocket, streamSid: string, mulaw: Buffer)
   }
 }
 
-export function attachMediaStreamServer(httpServer: HttpServer): WebSocketServer {
-  const wss = new WebSocketServer({ server: httpServer, path: "/ws/media-stream" });
+export function createTwilioMediaStreamServer(): WebSocketServer {
+  const wss = new WebSocketServer({ noServer: true });
 
   wss.on("connection", (ws) => {
     let streamSid = "";
     let callSid = "";
+    let activeCfg: RuntimeConfig | null = null;
     let language: LanguageOption = DEFAULT_LANGUAGE;
     let ownerName = "the owner";
     let customInstructions = "";
@@ -88,11 +88,11 @@ export function attachMediaStreamServer(httpServer: HttpServer): WebSocketServer
     let guard: DurationGuard | null = null;
 
     const speak = async (text: string) => {
-      if (!text || ws.readyState !== WebSocket.OPEN) return;
+      if (!text || !activeCfg || ws.readyState !== WebSocket.OPEN) return;
       transcript.push({ role: "agent", text, timestamp: new Date() });
       chatHistory.push({ role: "assistant", content: text });
       try {
-        const audio = await synthesizeSpeechMulaw(text, language);
+        const audio = await synthesizeSpeechMulaw(text, language, activeCfg);
         sendMulawAudioToTwilio(ws, streamSid, audio);
       } catch (err) {
         console.error(`[ws] TTS failed for call=${callSid}:`, err);
@@ -104,15 +104,14 @@ export function attachMediaStreamServer(httpServer: HttpServer): WebSocketServer
       finalized = true;
       guard?.stop();
 
-      if (!callSid) return;
+      if (!callSid || !activeCfg) return;
       const durationSeconds = Math.round((Date.now() - startedAt) / 1000);
-      const { summary, urgency } = await summarizeCallTranscript(transcript);
+      const { summary, urgency } = await summarizeCallTranscript(transcript, activeCfg);
 
       let recordingKey = "";
       if (recordingEnabled && recordingChunks.length > 0) {
         try {
-          const cfg = await getRuntimeConfig();
-          recordingKey = (await uploadCallRecording(callSid, recordingChunks, cfg)) ?? "";
+          recordingKey = (await uploadCallRecording(callSid, recordingChunks, activeCfg)) ?? "";
         } catch (err) {
           console.error(`[ws] Failed to upload recording for ${callSid}:`, err);
         }
@@ -121,6 +120,7 @@ export function attachMediaStreamServer(httpServer: HttpServer): WebSocketServer
       await Call.findOneAndUpdate(
         { callSid },
         {
+          userId: activeCfg.userId,
           status: endedByCutoff ? "cutoff_timeout" : "completed",
           durationSeconds,
           turnCount,
@@ -135,10 +135,9 @@ export function attachMediaStreamServer(httpServer: HttpServer): WebSocketServer
     };
 
     const hangupViaTwilio = async () => {
-      const cfg = await getRuntimeConfig();
-      if (callSid && cfg.twilioAccountSid && cfg.twilioAuthToken) {
+      if (callSid && activeCfg?.twilioAccountSid && activeCfg?.twilioAuthToken) {
         try {
-          const client = twilio(cfg.twilioAccountSid, cfg.twilioAuthToken);
+          const client = twilio(activeCfg.twilioAccountSid, activeCfg.twilioAuthToken);
           await client.calls(callSid).update({ status: "completed" });
         } catch (err) {
           console.error(`[ws] Twilio hangup failed for ${callSid}:`, err);
@@ -150,7 +149,7 @@ export function attachMediaStreamServer(httpServer: HttpServer): WebSocketServer
     };
 
     const processSpeechBuffer = async () => {
-      if (processingUtterance || !hasSpeech || speechBytes < MIN_SPEECH_BYTES) return;
+      if (processingUtterance || !hasSpeech || !activeCfg || speechBytes < MIN_SPEECH_BYTES) return;
       processingUtterance = true;
 
       const audioBuffer = Buffer.concat(speechChunks);
@@ -159,7 +158,7 @@ export function attachMediaStreamServer(httpServer: HttpServer): WebSocketServer
       hasSpeech = false;
 
       try {
-        const userText = await transcribeAudio(audioBuffer, language);
+        const userText = await transcribeAudio(audioBuffer, language, activeCfg);
         if (!userText) return;
 
         turnCount += 1;
@@ -182,10 +181,10 @@ export function attachMediaStreamServer(httpServer: HttpServer): WebSocketServer
           wrappingUp,
         });
 
-        const reply = await generateChatReply([
-          { role: "system", content: systemPrompt },
-          ...chatHistory.slice(-10),
-        ]);
+        const reply = await generateChatReply(
+          [{ role: "system", content: systemPrompt }, ...chatHistory.slice(-10)],
+          activeCfg
+        );
 
         if (reply) {
           await speak(reply);
@@ -210,7 +209,13 @@ export function attachMediaStreamServer(httpServer: HttpServer): WebSocketServer
         callSid = msg.start.customParameters?.callSid ?? msg.start.callSid ?? "";
         language = getLanguageByCode(msg.start.customParameters?.lang);
 
-        const cfg = await getRuntimeConfig();
+        const userId = await resolveUserIdForCall(undefined, callSid);
+        if (!userId) {
+          ws.close();
+          return;
+        }
+        const cfg = await getRuntimeConfig(userId);
+        activeCfg = cfg;
         ownerName = cfg.ownerName;
         customInstructions = cfg.customInstructions;
         maxTurns = cfg.maxTurns;
@@ -219,7 +224,7 @@ export function attachMediaStreamServer(httpServer: HttpServer): WebSocketServer
         if (callSid) {
           const callDoc = await Call.findOne({ callSid }).lean();
           if (callDoc?.fromNumber) {
-            const contact = await Contact.findOne({ phoneNumber: callDoc.fromNumber }).lean();
+            const contact = await Contact.findOne({ userId, phoneNumber: callDoc.fromNumber }).lean();
             callerName = contact?.name;
             callerNotes = contact?.notes;
           }
