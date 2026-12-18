@@ -4,7 +4,10 @@ import type { RuntimeConfig } from "../config/runtimeConfig.js";
 import { mulawToPcm, pcmToWav } from "../voice/audioConverter.js";
 
 export function isB2Configured(cfg: RuntimeConfig): boolean {
-  return Boolean(cfg.b2Endpoint && cfg.b2Bucket && cfg.b2KeyId && cfg.b2ApplicationKey);
+  return (
+    (cfg.storageProvider || "b2") === "b2" &&
+    Boolean(cfg.b2Endpoint && cfg.b2Bucket && cfg.b2KeyId && cfg.b2ApplicationKey)
+  );
 }
 
 function createB2Client(cfg: RuntimeConfig): S3Client {

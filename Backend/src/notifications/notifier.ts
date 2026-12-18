@@ -33,8 +33,10 @@ export async function sendCallNotification(payload: CallAlertPayload): Promise<v
   const messageText = textLines.join("\n");
 
   const tasks: Promise<void>[] = [];
+  const channel = cfg.alertChannel || "off";
+  if (channel === "off") return;
 
-  if (cfg.telegramBotToken && cfg.telegramChatId) {
+  if ((channel === "all" || channel === "telegram") && cfg.telegramBotToken && cfg.telegramChatId) {
     tasks.push(
       fetch(`https://api.telegram.org/bot${cfg.telegramBotToken}/sendMessage`, {
         method: "POST",
@@ -54,7 +56,7 @@ export async function sendCallNotification(payload: CallAlertPayload): Promise<v
     );
   }
 
-  if (cfg.resendApiKey && cfg.notifyEmail) {
+  if ((channel === "all" || channel === "email") && cfg.resendApiKey && cfg.notifyEmail) {
     tasks.push(
       fetch("https://api.resend.com/emails", {
         method: "POST",
