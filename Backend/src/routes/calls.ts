@@ -1,6 +1,8 @@
 import { Router } from "express";
 import twilio from "twilio";
 import { z } from "zod";
+import { getCallProviderSnapshot } from "../ai/conversationCore.js";
+import { summarizeCallTranscript } from "../ai/llm.js";
 import { getRuntimeConfig } from "../config/runtimeConfig.js";
 import { Call } from "../db/models/Call.js";
 import { Contact } from "../db/models/Contact.js";
@@ -66,6 +68,7 @@ callsRouter.post("/test-call", async (req: AuthenticatedRequest, res) => {
             fromNumber: cfg.plivoPhoneNumber,
             toNumber: parsed.data.toNumber,
             status: "ringing",
+            ...getCallProviderSnapshot(cfg, "/webhooks/plivo/incoming"),
             startedAt: new Date(),
           },
           { upsert: true }
@@ -119,6 +122,7 @@ callsRouter.post("/test-call", async (req: AuthenticatedRequest, res) => {
             fromNumber: cfg.exotelPhoneNumber,
             toNumber: parsed.data.toNumber,
             status: "ringing",
+            ...getCallProviderSnapshot(cfg, "/webhooks/exotel/incoming"),
             startedAt: new Date(),
           },
           { upsert: true }
@@ -167,6 +171,7 @@ callsRouter.post("/test-call", async (req: AuthenticatedRequest, res) => {
             fromNumber: cfg.vobizPhoneNumber,
             toNumber: parsed.data.toNumber,
             status: "ringing",
+            ...getCallProviderSnapshot(cfg, "/webhooks/vobiz/incoming"),
             startedAt: new Date(),
           },
           { upsert: true }
@@ -197,6 +202,7 @@ callsRouter.post("/test-call", async (req: AuthenticatedRequest, res) => {
         fromNumber: cfg.twilioPhoneNumber,
         toNumber: parsed.data.toNumber,
         status: "ringing",
+        ...getCallProviderSnapshot(cfg, "/webhooks/voice/incoming"),
         startedAt: new Date(),
       },
       { upsert: true }
@@ -214,14 +220,56 @@ callsRouter.get("/", async (req: AuthenticatedRequest, res) => {
   const cfg = await getRuntimeConfig(userId);
   const staleBefore = new Date(Date.now() - (cfg.maxCallDurationSec + 60) * 1000);
 
-  await Call.updateMany(
-    {
-      userId,
-      status: { $in: ["ringing", "language_selection", "active"] },
-      startedAt: { $lt: staleBefore },
-    },
-    { $set: { status: "completed", endedAt: new Date() } }
-  );
+  const staleCalls = await Call.find({
+    userId,
+    status: { $in: ["ringing", "language_selection", "active"] },
+    startedAt: { $lt: staleBefore },
+  });
+
+  if (staleCalls.length > 0) {
+    const now = new Date();
+    await Promise.all(
+      staleCalls.map(async (stale) => {
+        let summary = stale.summary;
+        let urgency = stale.urgency;
+        let isSpam = stale.isSpam;
+        let durationSeconds = stale.durationSeconds;
+
+        if (durationSeconds === 0 && stale.startedAt && stale.transcript.length > 0) {
+          durationSeconds = Math.max(
+            1,
+            Math.round((now.getTime() - new Date(stale.startedAt).getTime()) / 1000)
+          );
+        }
+
+        if (!summary && cfg.callSummaryEnabled) {
+          if (stale.transcript.length > 0) {
+            const resSummary = await summarizeCallTranscript(stale.transcript, cfg);
+            summary = resSummary.summary;
+            urgency = resSummary.urgency;
+            isSpam = resSummary.isSpam;
+          } else {
+            summary = "Caller hung up without leaving a message.";
+          }
+        }
+
+        await Call.updateOne(
+          { _id: stale._id },
+          {
+            $set: {
+              status: "completed",
+              endedAt: now,
+              summary,
+              urgency,
+              isSpam,
+              durationSeconds,
+              ...(stale.telephonyProvider ? {} : getCallProviderSnapshot(cfg)),
+            },
+          }
+        );
+      })
+    );
+  }
 
   const query: Record<string, unknown> = { userId };
   if (typeof req.query.urgency === "string" && req.query.urgency) {
@@ -242,7 +290,61 @@ callsRouter.get("/", async (req: AuthenticatedRequest, res) => {
     .limit(limit)
     .select("-transcript")
     .lean();
-  res.json({ calls });
+
+  // Backfill empty summaries on already-completed calls (e.g. from earlier versions)
+  const missingSummaryIds = cfg.callSummaryEnabled
+    ? calls
+        .filter((c) => !c.summary && (c.status === "completed" || c.status === "cutoff_timeout"))
+        .slice(0, 5)
+        .map((c) => c._id)
+    : [];
+
+  if (missingSummaryIds.length > 0) {
+    const docsToBackfill = await Call.find({ _id: { $in: missingSummaryIds } });
+    const summaryById = new Map<string, { summary: string; urgency: string; isSpam: boolean }>();
+    await Promise.all(
+      docsToBackfill.map(async (doc) => {
+        const result =
+          doc.transcript.length > 0
+            ? await summarizeCallTranscript(doc.transcript, cfg)
+            : { summary: "Caller hung up without leaving a message.", urgency: doc.urgency, isSpam: doc.isSpam };
+        await Call.updateOne(
+          { _id: doc._id },
+          { $set: { summary: result.summary, urgency: result.urgency, isSpam: result.isSpam } }
+        );
+        summaryById.set(String(doc._id), result);
+      })
+    );
+    for (const call of calls) {
+      const filled = summaryById.get(String(call._id));
+      if (filled) {
+        call.summary = filled.summary;
+        call.urgency = filled.urgency as typeof call.urgency;
+        call.isSpam = filled.isSpam;
+      }
+    }
+  }
+
+  const fallbackSnapshot = getCallProviderSnapshot(cfg);
+  const enrichedCalls = calls.map((call) => ({
+    ...call,
+    telephonyProvider: call.telephonyProvider || fallbackSnapshot.telephonyProvider,
+    webhookUrl: call.webhookUrl || fallbackSnapshot.webhookUrl,
+    llmProvider: call.llmProvider || fallbackSnapshot.llmProvider,
+    llmModel: call.llmModel || fallbackSnapshot.llmModel,
+    voiceProvider: call.voiceProvider || fallbackSnapshot.voiceProvider,
+    recordingEnabled:
+      typeof call.recordingEnabled === "boolean"
+        ? call.recordingEnabled
+        : fallbackSnapshot.recordingEnabled,
+    alertChannel: call.alertChannel || fallbackSnapshot.alertChannel,
+    alertTargets:
+      call.alertChannel !== undefined
+        ? (call.alertTargets ?? [])
+        : fallbackSnapshot.alertTargets,
+  }));
+
+  res.json({ calls: enrichedCalls });
 });
 
 callsRouter.patch("/:callSid/resolve", async (req: AuthenticatedRequest, res) => {
@@ -293,12 +395,48 @@ callsRouter.post("/:callSid/block", async (req: AuthenticatedRequest, res) => {
 });
 
 callsRouter.get("/:callSid", async (req: AuthenticatedRequest, res) => {
-  const call = await Call.findOne({ userId: req.userId!, callSid: req.params.callSid }).lean();
+  const userId = req.userId!;
+  const call = await Call.findOne({ userId, callSid: req.params.callSid }).lean();
   if (!call) {
     res.status(404).json({ error: "Call not found" });
     return;
   }
-  res.json({ call });
+
+  const cfg = await getRuntimeConfig(userId);
+  if (cfg.callSummaryEnabled && !call.summary && (call.status === "completed" || call.status === "cutoff_timeout")) {
+    const result =
+      call.transcript.length > 0
+        ? await summarizeCallTranscript(call.transcript, cfg)
+        : { summary: "Caller hung up without leaving a message.", urgency: call.urgency, isSpam: call.isSpam };
+    await Call.updateOne(
+      { _id: call._id },
+      { $set: { summary: result.summary, urgency: result.urgency, isSpam: result.isSpam } }
+    );
+    call.summary = result.summary;
+    call.urgency = result.urgency;
+    call.isSpam = result.isSpam;
+  }
+
+  const fallbackSnapshot = getCallProviderSnapshot(cfg);
+  res.json({
+    call: {
+      ...call,
+      telephonyProvider: call.telephonyProvider || fallbackSnapshot.telephonyProvider,
+      webhookUrl: call.webhookUrl || fallbackSnapshot.webhookUrl,
+      llmProvider: call.llmProvider || fallbackSnapshot.llmProvider,
+      llmModel: call.llmModel || fallbackSnapshot.llmModel,
+      voiceProvider: call.voiceProvider || fallbackSnapshot.voiceProvider,
+      recordingEnabled:
+        typeof call.recordingEnabled === "boolean"
+          ? call.recordingEnabled
+          : fallbackSnapshot.recordingEnabled,
+      alertChannel: call.alertChannel || fallbackSnapshot.alertChannel,
+      alertTargets:
+        call.alertChannel !== undefined
+          ? (call.alertTargets ?? [])
+          : fallbackSnapshot.alertTargets,
+    },
+  });
 });
 
 callsRouter.get("/:callSid/recording", async (req: AuthenticatedRequest, res) => {
