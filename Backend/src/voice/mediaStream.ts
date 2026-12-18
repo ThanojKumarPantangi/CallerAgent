@@ -62,6 +62,7 @@ export function createTwilioMediaStreamServer(): WebSocketServer {
   const wss = new WebSocketServer({ noServer: true });
 
   wss.on("connection", (ws) => {
+    console.log("[ws] Twilio Media Stream connected");
     let streamSid = "";
     let callSid = "";
     let activeCfg: RuntimeConfig | null = null;
@@ -97,6 +98,7 @@ export function createTwilioMediaStreamServer(): WebSocketServer {
       chatHistory.push({ role: "assistant", content: text });
       try {
         const audio = await synthesizeSpeechMulaw(text, language, activeCfg);
+        console.log(`[ws] TTS synthesized ${audio.length}B mu-law for call=${callSid}`);
         sendMulawAudioToTwilio(ws, streamSid, audio);
       } catch (err) {
         console.error(`[ws] TTS failed for call=${callSid}:`, err);
@@ -236,54 +238,60 @@ export function createTwilioMediaStreamServer(): WebSocketServer {
       }
 
       if (msg.event === "start" && msg.start) {
-        streamSid = msg.start.streamSid;
-        callSid = msg.start.customParameters?.callSid ?? msg.start.callSid ?? "";
-        language = getLanguageByCode(msg.start.customParameters?.lang);
+        try {
+          streamSid = msg.start.streamSid;
+          callSid = msg.start.customParameters?.callSid ?? msg.start.callSid ?? "";
+          language = getLanguageByCode(msg.start.customParameters?.lang);
+          console.log(`[ws] Stream start sid=${callSid} streamSid=${streamSid} lang=${language.code}`);
 
-        const userId = await resolveUserIdForCall(undefined, callSid);
-        if (!userId) {
-          ws.close();
-          return;
-        }
-        const cfg = await getRuntimeConfig(userId);
-        activeCfg = cfg;
-        ownerName = cfg.ownerName;
-        customInstructions = cfg.customInstructions;
-        maxTurns = cfg.maxTurns;
-        recordingEnabled = cfg.recordingEnabled;
-
-        if (callSid) {
-          const [callDoc, busy] = await Promise.all([
-            Call.findOne({ callSid }).lean(),
-            getCurrentBusyStatus(cfg.googleCalendarIcsUrl),
-          ]);
-          calendarStatus = busy;
-          if (callDoc?.fromNumber) {
-            callerNumber = callDoc.fromNumber;
-            const contact = await Contact.findOne({ userId, phoneNumber: callDoc.fromNumber }).lean();
-            callerName = contact?.name;
-            callerNotes = contact?.notes;
+          const userId = await resolveUserIdForCall(undefined, callSid);
+          if (!userId) {
+            console.warn(`[ws] No userId found for call=${callSid}, closing WS`);
+            ws.close();
+            return;
           }
-        } else {
-          calendarStatus = await getCurrentBusyStatus(cfg.googleCalendarIcsUrl);
+          const cfg = await getRuntimeConfig(userId);
+          activeCfg = cfg;
+          ownerName = cfg.ownerName;
+          customInstructions = cfg.customInstructions;
+          maxTurns = cfg.maxTurns;
+          recordingEnabled = cfg.recordingEnabled;
+
+          if (callSid) {
+            const [callDoc, busy] = await Promise.all([
+              Call.findOne({ callSid }).lean(),
+              getCurrentBusyStatus(cfg.googleCalendarIcsUrl),
+            ]);
+            calendarStatus = busy;
+            if (callDoc?.fromNumber) {
+              callerNumber = callDoc.fromNumber;
+              const contact = await Contact.findOne({ userId, phoneNumber: callDoc.fromNumber }).lean();
+              callerName = contact?.name;
+              callerNotes = contact?.notes;
+            }
+          } else {
+            calendarStatus = await getCurrentBusyStatus(cfg.googleCalendarIcsUrl);
+          }
+
+          guard = new DurationGuard({
+            maxDurationSec: cfg.maxCallDurationSec,
+            wrapUpWarningSec: cfg.wrapUpWarningSec,
+            onWrapUpWarning: async () => {
+              wrappingUp = true;
+              await speak(language.wrapUpPhrase);
+            },
+            onHardCutoff: async () => {
+              endedByCutoff = true;
+              await speak(language.goodbyePhrase);
+              setTimeout(() => void hangupViaTwilio(), 2500);
+            },
+          });
+          guard.start();
+
+          await speak(language.greetingTemplate(ownerName));
+        } catch (err) {
+          console.error(`[ws] Error in stream start for call=${callSid}:`, err);
         }
-
-        guard = new DurationGuard({
-          maxDurationSec: cfg.maxCallDurationSec,
-          wrapUpWarningSec: cfg.wrapUpWarningSec,
-          onWrapUpWarning: async () => {
-            wrappingUp = true;
-            await speak(language.wrapUpPhrase);
-          },
-          onHardCutoff: async () => {
-            endedByCutoff = true;
-            await speak(language.goodbyePhrase);
-            setTimeout(() => void hangupViaTwilio(), 2500);
-          },
-        });
-        guard.start();
-
-        await speak(language.greetingTemplate(ownerName));
       } else if (msg.event === "media" && msg.media?.payload) {
         const chunk = Buffer.from(msg.media.payload, "base64");
         if (recordingEnabled) {

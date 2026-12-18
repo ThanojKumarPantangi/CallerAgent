@@ -90,8 +90,11 @@ webhooksRouter.post("/voice/language", validateTwilioSignature, async (req: Requ
   }
 
   const wsBase = cfg.publicUrl.replace(/\/$/, "").replace(/^http/i, "ws");
+  const streamUrl = `${wsBase}/ws/media-stream`;
+  console.log(`[webhooks] /voice/language sid=${callSid} digit=${digit} lang=${lang.code} -> stream=${streamUrl}`);
+
   const connect = twiml.connect();
-  const stream = connect.stream({ url: `${wsBase}/ws/media-stream` });
+  const stream = connect.stream({ url: streamUrl });
   stream.parameter({ name: "callSid", value: callSid });
   stream.parameter({ name: "lang", value: lang.code });
 

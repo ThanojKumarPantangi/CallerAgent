@@ -17,6 +17,7 @@ async function main(): Promise<void> {
 
   httpServer.on("upgrade", (req, socket, head) => {
     const pathname = new URL(req.url ?? "/", "http://localhost").pathname;
+    console.log(`[server] WS upgrade request: ${pathname}`);
     if (pathname === "/ws/media-stream") {
       twilioWss.handleUpgrade(req, socket, head, (ws) => {
         twilioWss.emit("connection", ws, req);
@@ -26,6 +27,7 @@ async function main(): Promise<void> {
         exotelWss.emit("connection", ws, req);
       });
     } else {
+      console.warn(`[server] Rejected WS upgrade for unknown path: ${pathname}`);
       socket.destroy();
     }
   });
