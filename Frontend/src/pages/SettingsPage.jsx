@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Save, CheckCircle, Lock, Eye, EyeOff } from "lucide-react";
+import { Save, CheckCircle, Check, Lock, Eye, EyeOff, Disc, ShieldAlert, ShieldCheck, Sparkles } from "lucide-react";
 import api from "@/lib/api";
 import { LANGUAGE_LABELS } from "@/lib/utils";
 import { Card, CardHeader, CardContent, CardFooter } from "@/components/ui/card";
@@ -9,6 +9,113 @@ import { Button } from "@/components/ui/button";
 
 const selectClass =
   "block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 transition-colors focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 dark:border-white/[0.1] dark:bg-[#181B24] dark:text-[#F4F5F7]";
+
+function ToggleCard({
+  checked,
+  onChange,
+  title,
+  description,
+  icon: Icon,
+  disabled = false,
+  className = "",
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={Boolean(checked)}
+      disabled={disabled}
+      onClick={() => {
+        if (!disabled) onChange(!checked);
+      }}
+      className={`group flex w-full items-center justify-between gap-4 rounded-xl border p-3.5 text-left transition-all duration-200 ease-out ${
+        disabled
+          ? "cursor-not-allowed opacity-55 border-zinc-200 bg-zinc-50/60 dark:border-white/[0.06] dark:bg-white/[0.015]"
+          : checked
+            ? "cursor-pointer active:scale-[0.995] border-teal-500/40 bg-teal-50/50 dark:border-teal-400/35 dark:bg-teal-500/[0.07]"
+            : "cursor-pointer active:scale-[0.995] border-zinc-200 bg-zinc-50/60 hover:border-zinc-300 hover:bg-zinc-100/60 dark:border-white/[0.08] dark:bg-white/[0.02] dark:hover:border-white/[0.14] dark:hover:bg-white/[0.04]"
+      } ${className}`}
+    >
+      <div className="flex items-start gap-3 min-w-0">
+        {Icon && (
+          <div
+            className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors duration-200 ${
+              checked
+                ? "bg-teal-500/15 text-teal-600 dark:bg-teal-400/15 dark:text-teal-300"
+                : "bg-zinc-200/70 text-zinc-500 dark:bg-white/[0.06] dark:text-zinc-400"
+            }`}
+          >
+            <Icon className="h-4 w-4" />
+          </div>
+        )}
+        <div className="min-w-0">
+          <span className="block text-sm font-medium text-zinc-900 dark:text-[#F4F5F7]">
+            {title}
+          </span>
+          {description && (
+            <p className="mt-0.5 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+              {description}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <span
+        aria-hidden="true"
+        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 ease-out ${
+          checked ? "bg-teal-600 dark:bg-teal-500" : "bg-zinc-300 dark:bg-zinc-700"
+        }`}
+      >
+        <span
+          className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out ${
+            checked ? "translate-x-5" : "translate-x-0"
+          }`}
+        />
+      </span>
+    </button>
+  );
+}
+
+function ProviderSelector({ options, value, onChange, showStatusDot = true }) {
+  return (
+    <div className="mt-3 inline-flex max-w-full flex-wrap gap-1.5 rounded-xl bg-zinc-100/80 p-1.5 ring-1 ring-zinc-200/80 dark:bg-white/[0.03] dark:ring-white/[0.07]">
+      {options.map((opt) => {
+        const active = value === opt.id;
+        return (
+          <button
+            key={opt.id}
+            type="button"
+            onClick={() => onChange(opt)}
+            className={`group relative inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition-all duration-200 ease-out active:scale-[0.97] cursor-pointer ${
+              active
+                ? "bg-white text-zinc-900 shadow-sm ring-1 ring-teal-500/40 dark:bg-[#1A1E29] dark:text-[#F4F5F7] dark:ring-teal-400/40"
+                : "text-zinc-600 hover:bg-white/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-zinc-100"
+            }`}
+          >
+            {showStatusDot && (
+              <span
+                className={`h-1.5 w-1.5 rounded-full transition-all duration-200 ${
+                  active
+                    ? opt.configured
+                      ? "bg-teal-500 shadow-[0_0_8px_rgba(20,184,166,0.65)]"
+                      : "bg-teal-500"
+                    : opt.configured
+                      ? "bg-emerald-500"
+                      : "bg-zinc-300 dark:bg-zinc-600"
+                }`}
+                title={opt.configured ? "Credentials saved" : "Not configured"}
+              />
+            )}
+            <span>{opt.label}</span>
+            {active && (
+              <Check className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400 transition-transform duration-200" />
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 const SETTINGS_SECTIONS = [
   { id: "identity", label: "Identity & language" },
@@ -94,12 +201,15 @@ export default function SettingsPage() {
     vobizApiUrl: settings?.vobizApiUrl ?? "https://api.vobiz.ai",
     llmProvider: settings?.llmProvider ?? "openai",
     llmModel: settings?.llmModel ?? "gpt-4o-mini",
+    callSummaryEnabled: settings?.callSummaryEnabled ?? true,
     voiceProvider: settings?.voiceProvider ?? "sarvam",
     elevenLabsVoiceId: settings?.elevenLabsVoiceId ?? "",
     recordingEnabled: settings?.recordingEnabled ?? false,
+    storageProvider: settings?.storageProvider ?? "b2",
     b2Endpoint: settings?.b2Endpoint ?? "",
     b2Region: settings?.b2Region ?? "us-west-004",
     b2Bucket: settings?.b2Bucket ?? "",
+    alertChannel: settings?.alertChannel ?? "off",
     telegramChatId: settings?.telegramChatId ?? "",
     notifyEmail: settings?.notifyEmail ?? "",
     autoBlockSpam: settings?.autoBlockSpam ?? false,
@@ -131,11 +241,8 @@ export default function SettingsPage() {
           Agent Settings
         </h1>
         <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-          All API keys are encrypted with AES-256-GCM in MongoDB. Only{" "}
-          <code className="font-mono text-xs text-zinc-700 dark:text-zinc-300">MONGODB_URI</code>{" "}
-          and{" "}
-          <code className="font-mono text-xs text-zinc-700 dark:text-zinc-300">ENCRYPTION_KEY</code>{" "}
-          stay in <code className="font-mono text-xs">.env</code>.
+          Manage your AI call agent, telephony, voice, storage, and alerts. All credentials are
+          encrypted at rest and scoped to your account.
         </p>
       </div>
 
@@ -255,9 +362,34 @@ export default function SettingsPage() {
                 Telephony Provider & Webhook
               </h3>
               <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                Select your cloud telephony provider — only that provider&apos;s credentials are
-                shown
+                Only the active provider handles incoming &amp; test calls — other saved credentials stay stored safely
               </p>
+              <ProviderSelector
+                value={form.telephonyProvider}
+                onChange={(opt) => setDraft({ ...draft, telephonyProvider: opt.id })}
+                options={[
+                  {
+                    id: "twilio",
+                    label: "Twilio",
+                    configured: Boolean(form.twilioPhoneNumber || masked.twilioAccountSid),
+                  },
+                  {
+                    id: "plivo",
+                    label: "Plivo",
+                    configured: Boolean(form.plivoPhoneNumber || masked.plivoAuthId),
+                  },
+                  {
+                    id: "exotel",
+                    label: "Exotel",
+                    configured: Boolean(form.exotelPhoneNumber || masked.exotelAccountSid),
+                  },
+                  {
+                    id: "vobiz",
+                    label: "Vobiz",
+                    configured: Boolean(form.vobizPhoneNumber || masked.vobizAuthId),
+                  },
+                ]}
+              />
             </CardHeader>
             <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-end">
               <div className="space-y-1.5">
@@ -304,17 +436,14 @@ export default function SettingsPage() {
                     placeholder="Enter Twilio Auth Token"
                     onChange={(v) => setDraft({ ...draft, twilioAuthToken: v })}
                   />
-                  <label className="flex items-center gap-2.5 text-sm text-zinc-700 dark:text-zinc-300 sm:col-span-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      className="h-4 w-4 rounded border-zinc-300 text-teal-600 focus:ring-teal-500"
-                      checked={Boolean(form.validateTwilioSignature)}
-                      onChange={(e) =>
-                        setDraft({ ...draft, validateTwilioSignature: e.target.checked })
-                      }
-                    />
-                    Validate Twilio X-Twilio-Signature header on webhooks
-                  </label>
+                  <ToggleCard
+                    className="sm:col-span-2"
+                    icon={ShieldCheck}
+                    checked={Boolean(form.validateTwilioSignature)}
+                    onChange={(val) => setDraft({ ...draft, validateTwilioSignature: val })}
+                    title="Verify Twilio Webhook Signatures"
+                    description="Validates the X-Twilio-Signature header on incoming calls so only authentic requests from Twilio are accepted."
+                  />
                 </>
               )}
 
@@ -435,6 +564,35 @@ export default function SettingsPage() {
               <h3 className="text-base font-semibold text-zinc-900 dark:text-[#F4F5F7]">
                 AI / LLM Provider
               </h3>
+              <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                Only the active LLM handles replies &amp; call summaries
+              </p>
+              <ProviderSelector
+                value={form.llmProvider}
+                onChange={(opt) =>
+                  setDraft({ ...draft, llmProvider: opt.id, llmModel: opt.defaultModel })
+                }
+                options={[
+                  {
+                    id: "openai",
+                    label: "OpenAI",
+                    configured: Boolean(masked.openAiApiKey || draft.openAiApiKey),
+                    defaultModel: "gpt-4o-mini",
+                  },
+                  {
+                    id: "anthropic",
+                    label: "Anthropic",
+                    configured: Boolean(masked.anthropicApiKey || draft.anthropicApiKey),
+                    defaultModel: "claude-sonnet-4-20250514",
+                  },
+                  {
+                    id: "gemini",
+                    label: "Google Gemini",
+                    configured: Boolean(masked.geminiApiKey || draft.geminiApiKey),
+                    defaultModel: "gemini-3.5-flash-lite",
+                  },
+                ]}
+              />
             </CardHeader>
             <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-end">
               <div className="space-y-1.5">
@@ -502,6 +660,20 @@ export default function SettingsPage() {
                   onChange={(v) => setDraft({ ...draft, geminiApiKey: v })}
                 />
               )}
+              <ToggleCard
+                className="sm:col-span-2"
+                icon={Sparkles}
+                checked={Boolean(form.callSummaryEnabled)}
+                onChange={(val) =>
+                  setDraft({
+                    ...draft,
+                    callSummaryEnabled: val,
+                    ...(val ? {} : { autoBlockSpam: false }),
+                  })
+                }
+                title="Enable AI Call Summary & Urgency Detection"
+                description="Analyzes each call transcript in English to generate a summary, classify urgency (low, medium, high), and flag spam calls. Turn off to save LLM API tokens."
+              />
             </CardContent>
           </Card>
 
@@ -510,6 +682,33 @@ export default function SettingsPage() {
               <h3 className="text-base font-semibold text-zinc-900 dark:text-[#F4F5F7]">
                 Voice (STT / TTS) Provider
               </h3>
+              <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                Only the active voice provider processes speech &amp; audio
+              </p>
+              <ProviderSelector
+                value={form.voiceProvider}
+                onChange={(opt) => setDraft({ ...draft, voiceProvider: opt.id })}
+                options={[
+                  {
+                    id: "sarvam",
+                    label: "Sarvam AI",
+                    configured: Boolean(masked.sarvamApiKey || draft.sarvamApiKey),
+                  },
+                  {
+                    id: "google",
+                    label: "Google Cloud",
+                    configured: Boolean(masked.googleSpeechApiKey || draft.googleSpeechApiKey),
+                  },
+                  {
+                    id: "deepgram_elevenlabs",
+                    label: "Deepgram + ElevenLabs",
+                    configured: Boolean(
+                      (masked.deepgramApiKey || draft.deepgramApiKey) &&
+                        (masked.elevenLabsApiKey || draft.elevenLabsApiKey)
+                    ),
+                  },
+                ]}
+              />
             </CardHeader>
             <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-end">
               <div className="space-y-1.5">
@@ -581,15 +780,26 @@ export default function SettingsPage() {
               </p>
             </CardHeader>
             <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-end">
-              <label className="flex items-center gap-2.5 text-sm text-zinc-700 dark:text-zinc-300 sm:col-span-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 rounded border-zinc-300 text-teal-600 focus:ring-teal-500"
-                  checked={Boolean(form.recordingEnabled)}
-                  onChange={(e) => setDraft({ ...draft, recordingEnabled: e.target.checked })}
-                />
-                Enable Call Recording & Upload to Backblaze B2
-              </label>
+              <ToggleCard
+                className="sm:col-span-2"
+                icon={Disc}
+                checked={Boolean(form.recordingEnabled)}
+                onChange={(val) => setDraft({ ...draft, recordingEnabled: val })}
+                title="Enable Call Recording & Cloud Storage"
+                description="Captures caller audio from the live stream and saves WAV recordings to your selected cloud bucket for playback in Call History."
+              />
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                  Storage Provider
+                </label>
+                <select
+                  className={selectClass}
+                  value={form.storageProvider}
+                  onChange={(e) => setDraft({ ...draft, storageProvider: e.target.value })}
+                >
+                  <option value="b2">Backblaze B2 (S3-compatible)</option>
+                </select>
+              </div>
               <Input
                 label="B2 S3 Endpoint"
                 placeholder="https://s3.us-west-004.backblazeb2.com"
@@ -631,9 +841,19 @@ export default function SettingsPage() {
                 Instant Call Alerts (Telegram & Email)
               </h3>
               <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                Receive an instant summary right after every call ends (with extra alert for high
-                urgency)
+                Choose which configured channel receives call summaries — saved keys stay stored when switched off
               </p>
+              <ProviderSelector
+                value={form.alertChannel}
+                showStatusDot={false}
+                onChange={(opt) => setDraft({ ...draft, alertChannel: opt.id })}
+                options={[
+                  { id: "all", label: "All configured" },
+                  { id: "telegram", label: "Telegram only" },
+                  { id: "email", label: "Email only" },
+                  { id: "off", label: "Alerts off" },
+                ]}
+              />
             </CardHeader>
             <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-end">
               <SecretInput
@@ -683,15 +903,18 @@ export default function SettingsPage() {
                 placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"
                 onChange={(v) => setDraft({ ...draft, googleCalendarIcsUrl: v })}
               />
-              <label className="flex items-center gap-2.5 text-sm text-zinc-700 dark:text-zinc-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 rounded border-zinc-300 text-teal-600 focus:ring-teal-500"
-                  checked={Boolean(form.autoBlockSpam)}
-                  onChange={(e) => setDraft({ ...draft, autoBlockSpam: e.target.checked })}
-                />
-                Automatically add AI-detected spam/robocall numbers to my Blocklist
-              </label>
+              <ToggleCard
+                icon={ShieldAlert}
+                disabled={!form.callSummaryEnabled}
+                checked={Boolean(form.callSummaryEnabled && form.autoBlockSpam)}
+                onChange={(val) => setDraft({ ...draft, autoBlockSpam: val })}
+                title="Auto-block AI-detected spam & robocalls"
+                description={
+                  form.callSummaryEnabled
+                    ? "Automatically adds numbers flagged as spam by AI Call Summary to your Blocklist so future calls are rejected."
+                    : 'Requires "Enable AI Call Summary & Urgency Detection" to be turned on first so the AI can detect spam.'
+                }
+              />
             </CardContent>
           </Card>
 

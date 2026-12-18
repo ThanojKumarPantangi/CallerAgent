@@ -154,7 +154,7 @@ const GUIDE_STEPS = [
         steps: [
           "Create a Deepgram API key at console.deepgram.com for Speech-to-Text.",
           "Create an ElevenLabs API key at elevenlabs.io → Profile for Text-to-Speech.",
-          "Keep default Voice ID 21m00Tcm4TlvDq8ikWAM or paste your preferred ElevenLabs Voice ID.",
+          "Keep default Voice or paste your preferred ElevenLabs Voice ID.",
         ],
       },
     ],
