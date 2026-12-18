@@ -118,6 +118,8 @@ CallerAgent/
 │   │   │       ├── Call.ts              # Call logs, transcripts, urgency, spam & recordingKey
 │   │   │       ├── Contact.ts           # VIP, Known & Blocklist contacts
 │   │   │       └── Settings.ts          # Encrypted provider keys & agent limits
+│   │   ├── jobs/
+│   │   │   └── staleCallsJob.ts         # 5-min background sweep for crashed/stale calls & alerts
 │   │   ├── llms/
 │   │   │   ├── anthropic/
 │   │   │   │   └── anthropicLlm.ts      # Anthropic Claude client

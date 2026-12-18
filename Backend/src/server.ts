@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { createApp } from "./app.js";
 import { getEnv } from "./config/env.js";
 import { connectDatabase, disconnectDatabase } from "./db/connection.js";
+import { startStaleCallsJob } from "./jobs/staleCallsJob.js";
 import { createExotelStreamServer } from "./streams/exotel/exotelStream.js";
 import { createPlivoStreamServer } from "./streams/plivo/plivoStream.js";
 import { createTwilioMediaStreamServer } from "./streams/twilio/twilioStream.js";
@@ -44,12 +45,15 @@ async function main(): Promise<void> {
     }
   });
 
+  const stopStaleCallsJob = startStaleCallsJob();
+
   httpServer.listen(env.PORT, () => {
     console.log(`[server] CallScreen multi-tenant agent listening on port ${env.PORT}`);
   });
 
   const shutdown = async () => {
     console.log("[server] Shutting down...");
+    stopStaleCallsJob();
     httpServer.close();
     await disconnectDatabase();
     process.exit(0);

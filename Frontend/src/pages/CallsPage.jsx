@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AudioLines,
@@ -65,18 +65,23 @@ export default function CallsPage() {
   const [filterMode, setFilterMode] = useState("all"); // all | unresolved | high | spam
   const [languageFilter, setLanguageFilter] = useState("");
 
-  const { data: calls = [], isLoading } = useQuery({
-    queryKey: ["calls", filterMode, languageFilter],
+  const { data: allCalls = [], isLoading } = useQuery({
+    queryKey: ["calls", "list"],
     queryFn: async () => {
-      const params = { limit: 100 };
-      if (filterMode === "unresolved") params.resolved = "false";
-      if (filterMode === "high") params.urgency = "high";
-      if (filterMode === "spam") params.spam = "true";
-      if (languageFilter) params.language = languageFilter;
-      const res = await api.get("/calls", { params });
+      const res = await api.get("/calls", { params: { limit: 100 } });
       return res.data.calls;
     },
   });
+
+  const calls = useMemo(() => {
+    return allCalls.filter((call) => {
+      if (filterMode === "unresolved" && call.resolved) return false;
+      if (filterMode === "high" && call.urgency !== "high") return false;
+      if (filterMode === "spam" && !call.isSpam) return false;
+      if (languageFilter && call.language !== languageFilter) return false;
+      return true;
+    });
+  }, [allCalls, filterMode, languageFilter]);
 
   const { data: selectedCall, isLoading: loadingDetail } = useQuery({
     queryKey: ["calls", selectedCallSid],

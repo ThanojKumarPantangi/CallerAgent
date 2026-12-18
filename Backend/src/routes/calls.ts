@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getRuntimeConfig } from "../config/runtimeConfig.js";
 import { Call } from "../db/models/Call.js";
 import { Contact } from "../db/models/Contact.js";
+import { finalizeStaleCallsForUser } from "../jobs/staleCallsJob.js";
 import { summarizeCallTranscript } from "../llms/index.js";
 import { type AuthenticatedRequest, requireAuth } from "../middleware/auth.js";
 import { deleteCallRecording, getRecordingPlaybackUrl } from "../storage/index.js";
@@ -221,61 +222,8 @@ callsRouter.get("/", async (req: AuthenticatedRequest, res) => {
   const userId = req.userId!;
   const limit = Math.min(Number(req.query.limit ?? 20), 100);
   const cfg = await getRuntimeConfig(userId);
-  const staleBefore = new Date(Date.now() - (cfg.maxCallDurationSec + 60) * 1000);
 
-  const staleCalls = await Call.find({
-    userId,
-    status: { $in: ["ringing", "language_selection", "active"] },
-    startedAt: { $lt: staleBefore },
-  });
-
-  if (staleCalls.length > 0) {
-    await Promise.all(
-      staleCalls.map(async (stale) => {
-        let summary = stale.summary;
-        let urgency = stale.urgency;
-        let isSpam = stale.isSpam;
-        let durationSeconds = stale.durationSeconds;
-
-        if (durationSeconds === 0 && stale.startedAt && stale.transcript.length > 0) {
-          durationSeconds = estimateCallDurationSeconds(
-            stale.startedAt,
-            stale.transcript,
-            cfg.maxCallDurationSec
-          );
-        }
-
-        const lastTs = stale.transcript[stale.transcript.length - 1]?.timestamp;
-        const endedAt = lastTs ? new Date(lastTs) : stale.startedAt ?? new Date();
-
-        if (!summary && cfg.callSummaryEnabled) {
-          if (stale.transcript.length > 0) {
-            const resSummary = await summarizeCallTranscript(stale.transcript, cfg);
-            summary = resSummary.summary;
-            urgency = resSummary.urgency;
-            isSpam = resSummary.isSpam;
-          } else {
-            summary = "Caller hung up without leaving a message.";
-          }
-        }
-
-        await Call.updateOne(
-          { _id: stale._id },
-          {
-            $set: {
-              status: "completed",
-              endedAt,
-              summary,
-              urgency,
-              isSpam,
-              durationSeconds,
-              ...(stale.telephonyProvider ? {} : getCallProviderSnapshot(cfg)),
-            },
-          }
-        );
-      })
-    );
-  }
+  await finalizeStaleCallsForUser(userId, cfg, true);
 
   const query: Record<string, unknown> = { userId };
   if (typeof req.query.urgency === "string" && req.query.urgency) {
