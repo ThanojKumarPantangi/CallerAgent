@@ -64,6 +64,19 @@ export interface RuntimeConfig {
   b2Bucket: string;
   b2KeyId: string;
   b2ApplicationKey: string;
+  r2Endpoint: string;
+  r2Bucket: string;
+  r2AccessKeyId: string;
+  r2SecretAccessKey: string;
+  s3Region: string;
+  s3Bucket: string;
+  s3AccessKeyId: string;
+  s3SecretAccessKey: string;
+  customS3Endpoint: string;
+  customS3Region: string;
+  customS3Bucket: string;
+  customS3AccessKeyId: string;
+  customS3SecretAccessKey: string;
 
   alertChannel: AlertChannel;
   telegramBotToken: string;
@@ -93,6 +106,12 @@ export const SECRET_FIELDS = [
   "elevenLabsApiKey",
   "b2KeyId",
   "b2ApplicationKey",
+  "r2AccessKeyId",
+  "r2SecretAccessKey",
+  "s3AccessKeyId",
+  "s3SecretAccessKey",
+  "customS3AccessKeyId",
+  "customS3SecretAccessKey",
   "telegramBotToken",
   "resendApiKey",
   "googleCalendarIcsUrl",
@@ -168,6 +187,19 @@ export async function getRuntimeConfig(userId: string): Promise<RuntimeConfig> {
     b2Bucket: db.b2Bucket ?? "",
     b2KeyId: decryptSecret(db.b2KeyId),
     b2ApplicationKey: decryptSecret(db.b2ApplicationKey),
+    r2Endpoint: db.r2Endpoint ?? "",
+    r2Bucket: db.r2Bucket ?? "",
+    r2AccessKeyId: decryptSecret(db.r2AccessKeyId),
+    r2SecretAccessKey: decryptSecret(db.r2SecretAccessKey),
+    s3Region: db.s3Region || "us-east-1",
+    s3Bucket: db.s3Bucket ?? "",
+    s3AccessKeyId: decryptSecret(db.s3AccessKeyId),
+    s3SecretAccessKey: decryptSecret(db.s3SecretAccessKey),
+    customS3Endpoint: db.customS3Endpoint ?? "",
+    customS3Region: db.customS3Region || "us-east-1",
+    customS3Bucket: db.customS3Bucket ?? "",
+    customS3AccessKeyId: decryptSecret(db.customS3AccessKeyId),
+    customS3SecretAccessKey: decryptSecret(db.customS3SecretAccessKey),
 
     alertChannel: db.alertChannel || "off",
     telegramBotToken: decryptSecret(db.telegramBotToken),
@@ -237,6 +269,12 @@ export async function getSanitizedDashboardSettings(userId: string) {
     elevenLabsApiKey: maskSecret(cfg.elevenLabsApiKey),
     b2KeyId: maskSecret(cfg.b2KeyId),
     b2ApplicationKey: maskSecret(cfg.b2ApplicationKey),
+    r2AccessKeyId: maskSecret(cfg.r2AccessKeyId),
+    r2SecretAccessKey: maskSecret(cfg.r2SecretAccessKey),
+    s3AccessKeyId: maskSecret(cfg.s3AccessKeyId),
+    s3SecretAccessKey: maskSecret(cfg.s3SecretAccessKey),
+    customS3AccessKeyId: maskSecret(cfg.customS3AccessKeyId),
+    customS3SecretAccessKey: maskSecret(cfg.customS3SecretAccessKey),
     telegramBotToken: maskSecret(cfg.telegramBotToken),
     resendApiKey: maskSecret(cfg.resendApiKey),
     googleCalendarIcsUrl: maskSecret(cfg.googleCalendarIcsUrl),
@@ -268,6 +306,13 @@ export async function getSanitizedDashboardSettings(userId: string) {
     b2Endpoint: cfg.b2Endpoint,
     b2Region: cfg.b2Region,
     b2Bucket: cfg.b2Bucket,
+    r2Endpoint: cfg.r2Endpoint,
+    r2Bucket: cfg.r2Bucket,
+    s3Region: cfg.s3Region,
+    s3Bucket: cfg.s3Bucket,
+    customS3Endpoint: cfg.customS3Endpoint,
+    customS3Region: cfg.customS3Region,
+    customS3Bucket: cfg.customS3Bucket,
     alertChannel: cfg.alertChannel,
     telegramChatId: cfg.telegramChatId,
     notifyEmail: cfg.notifyEmail,
