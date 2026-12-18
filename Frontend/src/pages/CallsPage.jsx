@@ -156,7 +156,7 @@ export default function CallsPage() {
             </select>
             <input
               type="tel"
-              placeholder="9392396486"
+              placeholder="Phone number"
               className="w-44 rounded-lg border border-zinc-200 bg-white px-3 py-2 font-mono text-sm text-zinc-900 placeholder:font-sans placeholder:text-zinc-400 focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 dark:border-white/[0.1] dark:bg-[#181B24] dark:text-[#F4F5F7] dark:placeholder:text-zinc-500"
               value={testPhone}
               onChange={(e) => setTestPhone(e.target.value)}
