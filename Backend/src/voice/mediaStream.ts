@@ -1,5 +1,6 @@
 import { WebSocket, WebSocketServer } from "ws";
 import twilio from "twilio";
+import { getCallProviderSnapshot } from "../ai/conversationCore.js";
 import { generateChatReply, summarizeCallTranscript, type ChatMessage } from "../ai/llm.js";
 import { buildAgentSystemPrompt } from "../ai/prompts.js";
 import { getCurrentBusyStatus } from "../calendar/googleCalendar.js";
@@ -135,6 +136,7 @@ export function createTwilioMediaStreamServer(): WebSocketServer {
           urgency,
           isSpam,
           ...(recordingKey ? { recordingKey } : {}),
+          ...getCallProviderSnapshot(activeCfg, "/webhooks/voice/incoming"),
           endedAt: new Date(),
         }
       );

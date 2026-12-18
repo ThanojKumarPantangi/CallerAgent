@@ -3,6 +3,7 @@ import { WebSocket, WebSocketServer } from "ws";
 import {
   checkAndInitIncomingCall,
   completeCallSession,
+  getCallProviderSnapshot,
   handleLanguageSelection,
   handleSpeechTurn,
 } from "../ai/conversationCore.js";
@@ -29,9 +30,14 @@ exotelWebhooksRouter.all("/incoming", async (req: Request, res: Response) => {
   const fromNumber = String(params.From ?? params.CallFrom ?? "");
   const toNumber = String(params.To ?? params.CallTo ?? "");
 
-  const { blocked } = await checkAndInitIncomingCall(callSid, fromNumber, toNumber);
-  if (blocked) {
-    res.status(403).json({ status: "blocked" });
+  const { blocked, inactiveProvider } = await checkAndInitIncomingCall(
+    callSid,
+    fromNumber,
+    toNumber,
+    "exotel"
+  );
+  if (blocked || inactiveProvider) {
+    res.status(403).json({ status: blocked ? "blocked" : "inactive_provider" });
     return;
   }
 
@@ -196,6 +202,7 @@ export function createExotelStreamServer(): WebSocketServer {
           summary,
           urgency,
           ...(recordingKey ? { recordingKey } : {}),
+          ...getCallProviderSnapshot(activeCfg, "/webhooks/exotel/incoming"),
           endedAt: new Date(),
         },
         { upsert: true }

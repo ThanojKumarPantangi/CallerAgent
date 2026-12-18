@@ -22,6 +22,7 @@ function escapeXml(str: string): string {
  */
 export function createPlivoLikeRouter(providerPrefix: "/webhooks/plivo" | "/webhooks/vobiz"): Router {
   const router = Router();
+  const providerName = providerPrefix === "/webhooks/plivo" ? "plivo" : "vobiz";
 
   router.all("/incoming", async (req: Request, res: Response) => {
     const params = { ...req.query, ...req.body } as Record<string, string>;
@@ -29,8 +30,13 @@ export function createPlivoLikeRouter(providerPrefix: "/webhooks/plivo" | "/webh
     const fromNumber = String(params.From ?? params.from ?? "");
     const toNumber = String(params.To ?? params.to ?? "");
 
-    const { blocked, cfg } = await checkAndInitIncomingCall(callSid, fromNumber, toNumber);
-    if (blocked) {
+    const { blocked, inactiveProvider, cfg } = await checkAndInitIncomingCall(
+      callSid,
+      fromNumber,
+      toNumber,
+      providerName
+    );
+    if (blocked || inactiveProvider) {
       res.type("text/xml").send("<Response><Hangup reason=\"rejected\"/></Response>");
       return;
     }

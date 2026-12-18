@@ -34,9 +34,14 @@ webhooksRouter.post("/voice/incoming", validateTwilioSignature, async (req: Requ
   const toNumber = String(req.body?.To ?? "");
 
   const twiml = new VoiceResponse();
-  const { blocked, cfg } = await checkAndInitIncomingCall(callSid, fromNumber, toNumber);
+  const { blocked, inactiveProvider, cfg } = await checkAndInitIncomingCall(
+    callSid,
+    fromNumber,
+    toNumber,
+    "twilio"
+  );
 
-  if (blocked) {
+  if (blocked || inactiveProvider) {
     twiml.reject({ reason: "rejected" });
     res.type("text/xml").send(twiml.toString());
     return;
