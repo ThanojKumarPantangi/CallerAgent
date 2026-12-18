@@ -582,7 +582,7 @@ export default function SettingsPage() {
                     {form.telephonyProvider === "plivo" &&
                       `${form.publicUrl.replace(/\/$/, "")}/webhooks/plivo/incoming`}
                     {form.telephonyProvider === "exotel" &&
-                      `${form.publicUrl.replace(/\/$/, "").replace(/^http/i, "ws")}/ws/exotel-stream (Voicebot) or /webhooks/exotel/incoming`}
+                      `${form.publicUrl.replace(/\/$/, "").replace(/^http/i, "ws")}/ws/exotel-stream`}
                     {form.telephonyProvider === "vobiz" &&
                       `${form.publicUrl.replace(/\/$/, "")}/webhooks/vobiz/incoming`}
                   </code>
