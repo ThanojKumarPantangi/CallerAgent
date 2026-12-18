@@ -6,8 +6,8 @@ import {
   getAudioClip,
   getNativeMenuClipUrl,
   handleLanguageSelection,
-} from "../ai/conversationCore.js";
-import { validateTwilioSignature } from "../middleware/twilioSignature.js";
+} from "../shared/callSession.js";
+import { validateTwilioSignature } from "../../middleware/twilioSignature.js";
 
 const VoiceResponse = twilio.twiml.VoiceResponse;
 
