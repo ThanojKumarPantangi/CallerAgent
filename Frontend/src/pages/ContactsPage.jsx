@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2, X } from "lucide-react";
 import api from "@/lib/api";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import {
@@ -32,6 +32,9 @@ const typeVariant = {
   blocklist: "danger",
   known: "info",
 };
+
+const selectClass =
+  "block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 transition-colors focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 dark:border-white/[0.1] dark:bg-[#181B24] dark:text-[#F4F5F7]";
 
 export default function ContactsPage() {
   const queryClient = useQueryClient();
@@ -79,23 +82,36 @@ export default function ContactsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Contacts</h1>
-          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+          <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-[#F4F5F7]">
+            Contacts
+          </h1>
+          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
             Manage VIP, known, and blocklisted callers
           </p>
         </div>
-        <Button onClick={() => setShowForm(!showForm)}>
-          <Plus className="mr-2 h-4 w-4" />
-          Add Contact
+        <Button variant={showForm ? "secondary" : "primary"} onClick={() => setShowForm(!showForm)}>
+          {showForm ? (
+            <>
+              <X className="mr-2 h-4 w-4" />
+              Cancel
+            </>
+          ) : (
+            <>
+              <Plus className="mr-2 h-4 w-4" />
+              Add contact
+            </>
+          )}
         </Button>
       </div>
 
       {showForm && (
         <Card>
           <CardHeader>
-            <h3 className="text-lg font-semibold">New Contact</h3>
+            <h3 className="text-base font-semibold text-zinc-900 dark:text-[#F4F5F7]">
+              New contact
+            </h3>
           </CardHeader>
           <CardContent>
             <form
@@ -105,14 +121,14 @@ export default function ContactsPage() {
                 addContact.mutate(form);
               }}
             >
-              <div className="space-y-1 lg:col-span-2">
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                  Phone Number
+              <div className="space-y-1.5 lg:col-span-2">
+                <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                  Phone number
                 </label>
                 <div className="flex gap-2">
                   <select
                     aria-label="Country Code"
-                    className="w-32 shrink-0 rounded-md border border-gray-300 bg-white px-2.5 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+                    className={`${selectClass} w-32 shrink-0`}
                     value={form.countryCode}
                     onChange={(e) => setForm({ ...form, countryCode: e.target.value })}
                   >
@@ -125,7 +141,7 @@ export default function ContactsPage() {
                   <input
                     type="tel"
                     placeholder="9876543210"
-                    className="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 placeholder:text-gray-400 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500"
+                    className="block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 transition-colors focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 placeholder:text-zinc-400 dark:border-white/[0.1] dark:bg-[#181B24] dark:text-[#F4F5F7] dark:placeholder:text-zinc-500"
                     value={form.phoneNumber}
                     onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })}
                     required
@@ -139,10 +155,12 @@ export default function ContactsPage() {
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 required
               />
-              <div className="space-y-1">
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Type</label>
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                  Type
+                </label>
                 <select
-                  className="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+                  className={selectClass}
                   value={form.type}
                   onChange={(e) => setForm({ ...form, type: e.target.value })}
                 >
@@ -158,13 +176,13 @@ export default function ContactsPage() {
                 onChange={(e) => setForm({ ...form, notes: e.target.value })}
               />
               <div className="flex items-end">
-                <Button type="submit" disabled={addContact.isPending}>
-                  {addContact.isPending ? "Saving..." : "Save Contact"}
+                <Button type="submit" className="w-full" disabled={addContact.isPending}>
+                  {addContact.isPending ? "Saving..." : "Save contact"}
                 </Button>
               </div>
             </form>
             {addContact.isError && (
-              <p className="mt-2 text-sm text-red-600 dark:text-red-400">
+              <p className="mt-3 text-xs text-rose-600 dark:text-rose-400">
                 Failed to save contact. Enter a valid phone number (digits only, without spaces).
               </p>
             )}
@@ -176,7 +194,7 @@ export default function ContactsPage() {
         <CardContent className="p-0">
           {isLoading ? (
             <div className="flex items-center justify-center py-16">
-              <div className="h-6 w-6 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
+              <div className="h-6 w-6 animate-spin rounded-full border-2 border-teal-500 border-t-transparent" />
             </div>
           ) : (
             <Table>
@@ -187,34 +205,46 @@ export default function ContactsPage() {
                   <TableHead>Type</TableHead>
                   <TableHead>Notes</TableHead>
                   <TableHead>Added</TableHead>
-                  <TableHead className="w-16"></TableHead>
+                  <TableHead className="w-16 text-right"></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {contacts?.map((contact) => (
                   <TableRow key={contact._id}>
                     <TableCell className="font-medium">{contact.name}</TableCell>
-                    <TableCell>{formatPhone(contact.phoneNumber)}</TableCell>
+                    <TableCell className="font-mono text-xs">
+                      {formatPhone(contact.phoneNumber)}
+                    </TableCell>
                     <TableCell>
                       <Badge variant={typeVariant[contact.type]}>{contact.type}</Badge>
                     </TableCell>
-                    <TableCell className="text-gray-500 dark:text-gray-400">{contact.notes || "--"}</TableCell>
-                    <TableCell className="text-gray-500 dark:text-gray-400">{formatDate(contact.createdAt)}</TableCell>
-                    <TableCell>
+                    <TableCell className="text-zinc-500 dark:text-zinc-400">
+                      {contact.notes || "--"}
+                    </TableCell>
+                    <TableCell className="text-xs text-zinc-500 dark:text-zinc-400">
+                      {formatDate(contact.createdAt)}
+                    </TableCell>
+                    <TableCell className="text-right">
                       <Button
                         variant="ghost"
                         size="sm"
                         onClick={() => deleteContact.mutate(contact.phoneNumber)}
+                        title="Delete contact"
+                        aria-label={`Delete ${contact.name}`}
                       >
-                        <Trash2 className="h-4 w-4 text-red-500" />
+                        <Trash2 className="h-4 w-4 text-rose-500" />
                       </Button>
                     </TableCell>
                   </TableRow>
                 ))}
                 {(!contacts || contacts.length === 0) && (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center text-gray-500 py-12">
-                      No contacts added yet
+                    <TableCell
+                      colSpan={6}
+                      className="py-12 text-center text-sm text-zinc-500 dark:text-zinc-400"
+                    >
+                      No contacts added yet. Click &ldquo;Add contact&rdquo; to mark VIPs or block
+                      repeat callers.
                     </TableCell>
                   </TableRow>
                 )}
