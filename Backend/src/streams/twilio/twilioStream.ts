@@ -1,18 +1,18 @@
 import { WebSocket, WebSocketServer } from "ws";
 import twilio from "twilio";
-import { getCallProviderSnapshot } from "../ai/conversationCore.js";
-import { generateChatReply, summarizeCallTranscript, type ChatMessage } from "../ai/llm.js";
-import { buildAgentSystemPrompt } from "../ai/prompts.js";
-import { getCurrentBusyStatus } from "../calendar/googleCalendar.js";
-import { getRuntimeConfig, resolveUserIdForCall, type RuntimeConfig } from "../config/runtimeConfig.js";
-import { DEFAULT_LANGUAGE, getLanguageByCode, type LanguageOption } from "../config/languages.js";
-import { Call, type TranscriptEntry } from "../db/models/Call.js";
-import { Contact } from "../db/models/Contact.js";
-import { sendCallNotification } from "../notifications/notifier.js";
-import { uploadCallRecording } from "../storage/b2Recorder.js";
-import { mulawToPcm } from "./audioConverter.js";
-import { DurationGuard } from "./durationGuard.js";
-import { synthesizeSpeechMulaw, transcribeAudio } from "./voiceProviders.js";
+import { getCurrentBusyStatus } from "../../calendar/google/googleCalendar.js";
+import { DEFAULT_LANGUAGE, getLanguageByCode, type LanguageOption } from "../../config/languages.js";
+import { getRuntimeConfig, resolveUserIdForCall, type RuntimeConfig } from "../../config/runtimeConfig.js";
+import { Call, type TranscriptEntry } from "../../db/models/Call.js";
+import { Contact } from "../../db/models/Contact.js";
+import { generateChatReply, summarizeCallTranscript, type ChatMessage } from "../../llms/index.js";
+import { buildAgentSystemPrompt } from "../../llms/prompts.js";
+import { sendCallNotification } from "../../notifications/index.js";
+import { uploadCallRecording } from "../../storage/index.js";
+import { synthesizeSpeechMulaw, transcribeAudio } from "../../voice/index.js";
+import { getCallProviderSnapshot } from "../../webhooks/shared/callSession.js";
+import { mulawToPcm } from "../shared/audioConverter.js";
+import { DurationGuard } from "../shared/durationGuard.js";
 
 interface TwilioStreamMessage {
   event: "connected" | "start" | "media" | "stop";
