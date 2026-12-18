@@ -1,10 +1,14 @@
+import { clerkMiddleware } from "@clerk/express";
 import cors from "cors";
 import express from "express";
 import rateLimit from "express-rate-limit";
 import helmet from "helmet";
+import { getEnv } from "./config/env.js";
 import { callsRouter } from "./routes/calls.js";
 import { contactsRouter } from "./routes/contacts.js";
+import { exotelWebhooksRouter } from "./routes/exotelWebhooks.js";
 import { healthRouter } from "./routes/health.js";
+import { plivoWebhooksRouter, vobizWebhooksRouter } from "./routes/plivoVobizWebhooks.js";
 import { settingsRouter } from "./routes/settings.js";
 import { webhooksRouter } from "./routes/webhooks.js";
 
@@ -30,7 +34,21 @@ export function createApp() {
   );
 
   app.use("/", healthRouter);
+  app.use("/webhooks/plivo", plivoWebhooksRouter);
+  app.use("/webhooks/exotel", exotelWebhooksRouter);
+  app.use("/webhooks/vobiz", vobizWebhooksRouter);
   app.use("/webhooks", webhooksRouter);
+
+  // Clerk JWT verification for all dashboard API routes
+  const env = getEnv();
+  app.use(
+    "/api/v1",
+    clerkMiddleware({
+      publishableKey: env.CLERK_PUBLISHABLE_KEY,
+      secretKey: env.CLERK_SECRET_KEY,
+      clockSkewInMs: 60_000,
+    })
+  );
   app.use("/api/v1/calls", callsRouter);
   app.use("/api/v1/contacts", contactsRouter);
   app.use("/api/v1/settings", settingsRouter);

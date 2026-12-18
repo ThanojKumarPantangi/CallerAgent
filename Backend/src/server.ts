@@ -1,22 +1,37 @@
 import { createServer } from "node:http";
 import { createApp } from "./app.js";
 import { getEnv } from "./config/env.js";
-import { getRuntimeConfig } from "./config/runtimeConfig.js";
 import { connectDatabase, disconnectDatabase } from "./db/connection.js";
-import { attachMediaStreamServer } from "./voice/mediaStream.js";
+import { createExotelStreamServer } from "./routes/exotelWebhooks.js";
+import { createTwilioMediaStreamServer } from "./voice/mediaStream.js";
 
 async function main(): Promise<void> {
   const env = getEnv();
   await connectDatabase();
-  const cfg = await getRuntimeConfig();
 
   const app = createApp();
   const httpServer = createServer(app);
-  attachMediaStreamServer(httpServer);
+
+  const twilioWss = createTwilioMediaStreamServer();
+  const exotelWss = createExotelStreamServer();
+
+  httpServer.on("upgrade", (req, socket, head) => {
+    const pathname = new URL(req.url ?? "/", "http://localhost").pathname;
+    if (pathname === "/ws/media-stream") {
+      twilioWss.handleUpgrade(req, socket, head, (ws) => {
+        twilioWss.emit("connection", ws, req);
+      });
+    } else if (pathname === "/ws/exotel-stream") {
+      exotelWss.handleUpgrade(req, socket, head, (ws) => {
+        exotelWss.emit("connection", ws, req);
+      });
+    } else {
+      socket.destroy();
+    }
+  });
 
   httpServer.listen(env.PORT, () => {
-    console.log(`[server] CallScreen Node.js agent listening on port ${env.PORT}`);
-    console.log(`[server] Mode: Answer-Only | Max Duration: ${cfg.maxCallDurationSec}s`);
+    console.log(`[server] CallScreen multi-tenant agent listening on port ${env.PORT}`);
   });
 
   const shutdown = async () => {
