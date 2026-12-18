@@ -11,6 +11,7 @@ export function setAuthTokenGetter(fn) {
 const api = axios.create({
   baseURL: `${API_BASE}/api/v1`,
   headers: { "Content-Type": "application/json" },
+  timeout: 15_000,
 });
 
 api.interceptors.request.use(async (config) => {

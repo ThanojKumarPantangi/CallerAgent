@@ -51,6 +51,7 @@ callsRouter.post("/test-call", async (req: AuthenticatedRequest, res) => {
           answer_url: `${baseUrl}/webhooks/plivo/incoming`,
           answer_method: "POST",
         }),
+        signal: AbortSignal.timeout(10_000),
       });
       if (!plivoRes.ok) {
         throw new Error(`Plivo call failed: ${plivoRes.status} ${await plivoRes.text()}`);
@@ -102,6 +103,7 @@ callsRouter.post("/test-call", async (req: AuthenticatedRequest, res) => {
             "Content-Type": "application/x-www-form-urlencoded",
           },
           body,
+          signal: AbortSignal.timeout(10_000),
         }
       );
       if (!exoRes.ok) {
@@ -150,6 +152,7 @@ callsRouter.post("/test-call", async (req: AuthenticatedRequest, res) => {
           answer_url: `${baseUrl}/webhooks/vobiz/incoming`,
           answer_method: "POST",
         }),
+        signal: AbortSignal.timeout(10_000),
       });
       if (!vobizRes.ok) {
         throw new Error(`Vobiz call failed: ${vobizRes.status} ${await vobizRes.text()}`);

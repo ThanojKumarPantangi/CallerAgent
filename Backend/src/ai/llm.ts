@@ -89,6 +89,7 @@ export async function generateChatReply(
         system: systemMsg,
         messages: nonSystem,
       }),
+      signal: AbortSignal.timeout(timeoutMs),
     });
 
     if (!res.ok) {
@@ -115,6 +116,7 @@ export async function generateChatReply(
       temperature: 0.4,
       max_tokens: maxTokens,
     }),
+    signal: AbortSignal.timeout(timeoutMs),
   });
 
   if (!res.ok) {

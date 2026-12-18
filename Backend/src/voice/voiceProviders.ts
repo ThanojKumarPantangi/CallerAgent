@@ -24,6 +24,7 @@ export async function transcribeAudio(
       method: "POST",
       headers: { "api-subscription-key": cfg.sarvamApiKey },
       body: form,
+      signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) throw new Error(`Sarvam STT error: ${res.status} ${await res.text()}`);
     const data = (await res.json()) as { transcript?: string };
@@ -45,6 +46,7 @@ export async function transcribeAudio(
           },
           audio: { content: mulawAudio.toString("base64") },
         }),
+        signal: AbortSignal.timeout(5000),
       }
     );
     if (!res.ok) throw new Error(`Google STT error: ${res.status} ${await res.text()}`);
@@ -65,6 +67,7 @@ export async function transcribeAudio(
         "Content-Type": "audio/wav",
       },
       body: new Uint8Array(wav),
+      signal: AbortSignal.timeout(5000),
     }
   );
   if (!res.ok) throw new Error(`Deepgram STT error: ${res.status} ${await res.text()}`);
@@ -121,6 +124,7 @@ export async function synthesizeSpeechMulaw(
           voice: { languageCode: lang.code },
           audioConfig: { audioEncoding: "MULAW", sampleRateHertz: 8000 },
         }),
+        signal: AbortSignal.timeout(5000),
       }
     );
     if (!res.ok) throw new Error(`Google TTS error: ${res.status} ${await res.text()}`);
@@ -142,6 +146,7 @@ export async function synthesizeSpeechMulaw(
         text,
         model_id: "eleven_flash_v2_5",
       }),
+      signal: AbortSignal.timeout(5000),
     }
   );
   if (!res.ok) throw new Error(`ElevenLabs TTS error: ${res.status} ${await res.text()}`);
