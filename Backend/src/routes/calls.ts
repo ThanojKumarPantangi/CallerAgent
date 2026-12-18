@@ -7,7 +7,10 @@ import { Contact } from "../db/models/Contact.js";
 import { summarizeCallTranscript } from "../llms/index.js";
 import { type AuthenticatedRequest, requireAuth } from "../middleware/auth.js";
 import { deleteCallRecording, getRecordingPlaybackUrl } from "../storage/index.js";
-import { getCallProviderSnapshot } from "../webhooks/shared/callSession.js";
+import {
+  estimateCallDurationSeconds,
+  getCallProviderSnapshot,
+} from "../webhooks/shared/callSession.js";
 
 const testCallSchema = z.object({
   toNumber: z.string().regex(/^\+[1-9]\d{6,14}$/, "Must be E.164 format (e.g. +919392396486)"),
@@ -227,7 +230,6 @@ callsRouter.get("/", async (req: AuthenticatedRequest, res) => {
   });
 
   if (staleCalls.length > 0) {
-    const now = new Date();
     await Promise.all(
       staleCalls.map(async (stale) => {
         let summary = stale.summary;
@@ -236,11 +238,15 @@ callsRouter.get("/", async (req: AuthenticatedRequest, res) => {
         let durationSeconds = stale.durationSeconds;
 
         if (durationSeconds === 0 && stale.startedAt && stale.transcript.length > 0) {
-          durationSeconds = Math.max(
-            1,
-            Math.round((now.getTime() - new Date(stale.startedAt).getTime()) / 1000)
+          durationSeconds = estimateCallDurationSeconds(
+            stale.startedAt,
+            stale.transcript,
+            cfg.maxCallDurationSec
           );
         }
+
+        const lastTs = stale.transcript[stale.transcript.length - 1]?.timestamp;
+        const endedAt = lastTs ? new Date(lastTs) : stale.startedAt ?? new Date();
 
         if (!summary && cfg.callSummaryEnabled) {
           if (stale.transcript.length > 0) {
@@ -258,7 +264,7 @@ callsRouter.get("/", async (req: AuthenticatedRequest, res) => {
           {
             $set: {
               status: "completed",
-              endedAt: now,
+              endedAt,
               summary,
               urgency,
               isSpam,
@@ -290,6 +296,28 @@ callsRouter.get("/", async (req: AuthenticatedRequest, res) => {
     .limit(limit)
     .select("-transcript")
     .lean();
+
+  // Repair any previously recorded stale calls whose duration exceeded maxCallDurationSec
+  const inflatedCalls = calls.filter((c) => c.durationSeconds > cfg.maxCallDurationSec);
+  if (inflatedCalls.length > 0) {
+    const docs = await Call.find({ _id: { $in: inflatedCalls.map((c) => c._id) } });
+    const fixedById = new Map<string, number>();
+    await Promise.all(
+      docs.map(async (doc) => {
+        const fixedDuration = estimateCallDurationSeconds(
+          doc.startedAt,
+          doc.transcript,
+          cfg.maxCallDurationSec
+        );
+        await Call.updateOne({ _id: doc._id }, { $set: { durationSeconds: fixedDuration } });
+        fixedById.set(String(doc._id), fixedDuration);
+      })
+    );
+    for (const call of calls) {
+      const fixed = fixedById.get(String(call._id));
+      if (fixed !== undefined) call.durationSeconds = fixed;
+    }
+  }
 
   // Backfill empty summaries on already-completed calls (e.g. from earlier versions)
   const missingSummaryIds = cfg.callSummaryEnabled

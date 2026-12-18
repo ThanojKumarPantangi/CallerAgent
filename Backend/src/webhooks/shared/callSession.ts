@@ -358,6 +358,19 @@ export async function handleSpeechTurn(
   return { reply, lang, shouldHangup: false, llmMs, cfg };
 }
 
+export function estimateCallDurationSeconds(
+  startedAt: Date | undefined,
+  transcript: Array<{ timestamp?: Date }>,
+  maxCallDurationSec: number
+): number {
+  if (!startedAt || transcript.length === 0) return 0;
+  const startMs = new Date(startedAt).getTime();
+  const lastTs = transcript[transcript.length - 1]?.timestamp;
+  const endMs = lastTs ? new Date(lastTs).getTime() : startMs;
+  const rawSec = Math.max(0, Math.round((endMs - startMs) / 1000));
+  return Math.min(rawSec, maxCallDurationSec);
+}
+
 export async function completeCallSession(callSid: string): Promise<void> {
   if (!callSid) return;
   const endedAt = new Date();
@@ -376,7 +389,11 @@ export async function completeCallSession(callSid: string): Promise<void> {
   let durationSeconds = updated.durationSeconds;
 
   if (durationSeconds === 0 && updated.startedAt && updated.transcript.length > 0) {
-    durationSeconds = Math.max(1, Math.round((endedAt.getTime() - new Date(updated.startedAt).getTime()) / 1000));
+    durationSeconds = estimateCallDurationSeconds(
+      updated.startedAt,
+      updated.transcript,
+      cfg.maxCallDurationSec
+    );
   }
 
   if (!summary && cfg.callSummaryEnabled) {
