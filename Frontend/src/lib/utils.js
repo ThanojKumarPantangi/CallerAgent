@@ -147,3 +147,17 @@ export function alertLabel(alertChannel, alertTargets = []) {
   }
   return { title: "Not configured", detail: "No alert channel set" };
 }
+
+export function storageLabel(provider) {
+  switch (provider) {
+    case "r2":
+      return "Cloudflare R2";
+    case "s3":
+      return "AWS S3";
+    case "custom_s3":
+      return "Custom S3";
+    case "b2":
+    default:
+      return "Backblaze B2";
+  }
+}

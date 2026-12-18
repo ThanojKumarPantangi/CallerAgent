@@ -42,6 +42,7 @@ import {
   llmLabel,
   shortWebhookPath,
   statusVariant,
+  storageLabel,
   telephonyLabel,
   urgencyVariant,
   voiceLabel,
@@ -613,7 +614,7 @@ export default function CallsPage() {
                       </div>
                       <p className="mt-1 text-xs font-semibold text-zinc-900 dark:text-[#F4F5F7]">
                         {selectedCall.recordingKey
-                          ? "Recorded (B2)"
+                          ? `Recorded (${storageLabel(selectedCall.storageProvider)})`
                           : selectedCall.recordingEnabled
                             ? "Enabled · No audio"
                             : "Disabled"}
