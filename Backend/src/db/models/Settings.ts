@@ -1,11 +1,12 @@
 import mongoose, { type Document, Schema } from "mongoose";
 import type { SupportedLanguageCode } from "../../config/languages.js";
 
+export type TelephonyProvider = "twilio" | "plivo" | "exotel" | "vobiz";
 export type LlmProvider = "openai" | "anthropic" | "gemini";
 export type VoiceProvider = "sarvam" | "google" | "deepgram_elevenlabs";
 
 export interface ISettings extends Document {
-  singletonKey: string;
+  userId: string;
   // Agent behavior
   ownerName: string;
   maxCallDurationSec: number;
@@ -13,18 +14,35 @@ export interface ISettings extends Document {
   maxTurns: number;
   defaultLanguage: SupportedLanguageCode;
   customInstructions: string;
-  // Public & Telephony config
+  // Public & Telephony selection
   publicUrl: string;
+  telephonyProvider: TelephonyProvider;
+  // Twilio
   validateTwilioSignature: boolean;
   twilioPhoneNumber: string;
+  twilioAccountSid: string;
+  twilioAuthToken: string;
+  // Plivo
+  plivoPhoneNumber: string;
+  plivoAuthId: string;
+  plivoAuthToken: string;
+  // Exotel
+  exotelPhoneNumber: string;
+  exotelSubdomain: string;
+  exotelAccountSid: string;
+  exotelApiKey: string;
+  exotelApiToken: string;
+  // Vobiz
+  vobizPhoneNumber: string;
+  vobizApiUrl: string;
+  vobizAuthId: string;
+  vobizAuthToken: string;
   // AI & Voice provider selection
   llmProvider: LlmProvider;
   llmModel: string;
   voiceProvider: VoiceProvider;
   elevenLabsVoiceId: string;
-  // Encrypted secrets (AES-256-GCM stored as "enc:v1:...")
-  twilioAccountSid: string;
-  twilioAuthToken: string;
+  // Encrypted AI & Voice secrets
   openAiApiKey: string;
   anthropicApiKey: string;
   geminiApiKey: string;
@@ -39,11 +57,18 @@ export interface ISettings extends Document {
   b2Bucket: string;
   b2KeyId: string;
   b2ApplicationKey: string;
+  // Notifications, Calendar & Auto-Spam
+  telegramBotToken: string;
+  telegramChatId: string;
+  notifyEmail: string;
+  resendApiKey: string;
+  googleCalendarIcsUrl: string;
+  autoBlockSpam: boolean;
 }
 
 const SettingsSchema = new Schema<ISettings>(
   {
-    singletonKey: { type: String, default: "default", unique: true },
+    userId: { type: String, required: true, unique: true, index: true },
     ownerName: { type: String, default: "the owner" },
     maxCallDurationSec: { type: Number, default: 180, min: 30, max: 1800 },
     wrapUpWarningSec: { type: Number, default: 20, min: 5, max: 120 },
@@ -56,8 +81,31 @@ const SettingsSchema = new Schema<ISettings>(
     customInstructions: { type: String, default: "" },
 
     publicUrl: { type: String, default: "" },
+    telephonyProvider: {
+      type: String,
+      enum: ["twilio", "plivo", "exotel", "vobiz"],
+      default: "twilio",
+    },
+
     validateTwilioSignature: { type: Boolean, default: true },
     twilioPhoneNumber: { type: String, default: "" },
+    twilioAccountSid: { type: String, default: "" },
+    twilioAuthToken: { type: String, default: "" },
+
+    plivoPhoneNumber: { type: String, default: "" },
+    plivoAuthId: { type: String, default: "" },
+    plivoAuthToken: { type: String, default: "" },
+
+    exotelPhoneNumber: { type: String, default: "" },
+    exotelSubdomain: { type: String, default: "api.exotel.com" },
+    exotelAccountSid: { type: String, default: "" },
+    exotelApiKey: { type: String, default: "" },
+    exotelApiToken: { type: String, default: "" },
+
+    vobizPhoneNumber: { type: String, default: "" },
+    vobizApiUrl: { type: String, default: "https://api.vobiz.ai" },
+    vobizAuthId: { type: String, default: "" },
+    vobizAuthToken: { type: String, default: "" },
 
     llmProvider: { type: String, enum: ["openai", "anthropic", "gemini"], default: "openai" },
     llmModel: { type: String, default: "gpt-4o-mini" },
@@ -68,8 +116,6 @@ const SettingsSchema = new Schema<ISettings>(
     },
     elevenLabsVoiceId: { type: String, default: "21m00Tcm4TlvDq8ikWAM" },
 
-    twilioAccountSid: { type: String, default: "" },
-    twilioAuthToken: { type: String, default: "" },
     openAiApiKey: { type: String, default: "" },
     anthropicApiKey: { type: String, default: "" },
     geminiApiKey: { type: String, default: "" },
@@ -84,16 +130,23 @@ const SettingsSchema = new Schema<ISettings>(
     b2Bucket: { type: String, default: "" },
     b2KeyId: { type: String, default: "" },
     b2ApplicationKey: { type: String, default: "" },
+
+    telegramBotToken: { type: String, default: "" },
+    telegramChatId: { type: String, default: "" },
+    notifyEmail: { type: String, default: "" },
+    resendApiKey: { type: String, default: "" },
+    googleCalendarIcsUrl: { type: String, default: "" },
+    autoBlockSpam: { type: Boolean, default: false },
   },
   { timestamps: true }
 );
 
 export const Settings = mongoose.model<ISettings>("Settings", SettingsSchema);
 
-export async function getOrCreateSettings(): Promise<ISettings> {
-  let doc = await Settings.findOne({ singletonKey: "default" });
+export async function getOrCreateSettings(userId: string): Promise<ISettings> {
+  let doc = await Settings.findOne({ userId });
   if (!doc) {
-    doc = await Settings.create({ singletonKey: "default" });
+    doc = await Settings.create({ userId });
   }
   return doc;
 }
