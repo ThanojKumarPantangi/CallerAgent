@@ -4,7 +4,7 @@ import type { SupportedLanguageCode } from "../../config/languages.js";
 export type TelephonyProvider = "twilio" | "plivo" | "exotel" | "vobiz";
 export type LlmProvider = "openai" | "anthropic" | "gemini";
 export type VoiceProvider = "sarvam" | "google" | "deepgram_elevenlabs";
-export type StorageProvider = "b2";
+export type StorageProvider = "b2" | "r2" | "s3" | "custom_s3";
 export type AlertChannel = "all" | "telegram" | "email" | "off";
 
 export interface ISettings extends Document {
@@ -53,7 +53,7 @@ export interface ISettings extends Document {
   googleSpeechApiKey: string;
   deepgramApiKey: string;
   elevenLabsApiKey: string;
-  // Backblaze B2 Recording (S3-compatible)
+  // Cloud Recording Storage (S3-compatible)
   recordingEnabled: boolean;
   storageProvider: StorageProvider;
   b2Endpoint: string;
@@ -61,6 +61,19 @@ export interface ISettings extends Document {
   b2Bucket: string;
   b2KeyId: string;
   b2ApplicationKey: string;
+  r2Endpoint: string;
+  r2Bucket: string;
+  r2AccessKeyId: string;
+  r2SecretAccessKey: string;
+  s3Region: string;
+  s3Bucket: string;
+  s3AccessKeyId: string;
+  s3SecretAccessKey: string;
+  customS3Endpoint: string;
+  customS3Region: string;
+  customS3Bucket: string;
+  customS3AccessKeyId: string;
+  customS3SecretAccessKey: string;
   // Notifications, Calendar & Auto-Spam
   alertChannel: AlertChannel;
   telegramBotToken: string;
@@ -131,12 +144,29 @@ const SettingsSchema = new Schema<ISettings>(
     elevenLabsApiKey: { type: String, default: "" },
 
     recordingEnabled: { type: Boolean, default: false },
-    storageProvider: { type: String, enum: ["b2"], default: "b2" },
+    storageProvider: {
+      type: String,
+      enum: ["b2", "r2", "s3", "custom_s3"],
+      default: "b2",
+    },
     b2Endpoint: { type: String, default: "" },
     b2Region: { type: String, default: "us-west-004" },
     b2Bucket: { type: String, default: "" },
     b2KeyId: { type: String, default: "" },
     b2ApplicationKey: { type: String, default: "" },
+    r2Endpoint: { type: String, default: "" },
+    r2Bucket: { type: String, default: "" },
+    r2AccessKeyId: { type: String, default: "" },
+    r2SecretAccessKey: { type: String, default: "" },
+    s3Region: { type: String, default: "us-east-1" },
+    s3Bucket: { type: String, default: "" },
+    s3AccessKeyId: { type: String, default: "" },
+    s3SecretAccessKey: { type: String, default: "" },
+    customS3Endpoint: { type: String, default: "" },
+    customS3Region: { type: String, default: "us-east-1" },
+    customS3Bucket: { type: String, default: "" },
+    customS3AccessKeyId: { type: String, default: "" },
+    customS3SecretAccessKey: { type: String, default: "" },
 
     alertChannel: {
       type: String,
