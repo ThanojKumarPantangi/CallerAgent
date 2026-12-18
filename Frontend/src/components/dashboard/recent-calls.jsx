@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import {
@@ -30,13 +31,24 @@ export function RecentCalls() {
 
   return (
     <Card>
-      <CardHeader>
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Recent Calls</h3>
+      <CardHeader className="flex flex-row items-center justify-between gap-2">
+        <div>
+          <h3 className="text-base font-semibold text-zinc-900 dark:text-[#F4F5F7]">Recent calls</h3>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            Latest 10 incoming calls handled by your assistant
+          </p>
+        </div>
+        <Link
+          to="/admin/calls"
+          className="text-xs font-medium text-teal-600 hover:text-teal-500 dark:text-teal-400 dark:hover:text-teal-300"
+        >
+          View all calls
+        </Link>
       </CardHeader>
       <CardContent className="p-0">
         {isLoading ? (
           <div className="flex items-center justify-center py-12">
-            <div className="h-6 w-6 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
+            <div className="h-6 w-6 animate-spin rounded-full border-2 border-teal-500 border-t-transparent" />
           </div>
         ) : (
           <Table>
@@ -54,29 +66,45 @@ export function RecentCalls() {
             <TableBody>
               {data?.map((call) => (
                 <TableRow key={call._id}>
-                  <TableCell className="font-medium">{formatPhone(call.fromNumber)}</TableCell>
+                  <TableCell className="font-mono text-xs font-medium">
+                    {formatPhone(call.fromNumber)}
+                  </TableCell>
                   <TableCell>
                     <Badge variant="info">{languageLabel(call.language)}</Badge>
                   </TableCell>
-                  <TableCell className="max-w-[260px] truncate text-gray-600 dark:text-gray-300">
+                  <TableCell className="max-w-[260px] truncate text-zinc-600 dark:text-zinc-300">
                     {call.summary || "--"}
                   </TableCell>
                   <TableCell>
                     <Badge variant={urgencyVariant(call.urgency)}>{call.urgency}</Badge>
                   </TableCell>
-                  <TableCell className="text-gray-500 dark:text-gray-400">
+                  <TableCell className="font-mono text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
                     {formatDuration(call.durationSeconds)}
                   </TableCell>
                   <TableCell>
                     <Badge variant={statusVariant(call.status)}>{call.status}</Badge>
                   </TableCell>
-                  <TableCell className="text-gray-500 dark:text-gray-400">{formatDate(call.startedAt)}</TableCell>
+                  <TableCell className="text-xs text-zinc-500 dark:text-zinc-400">
+                    {formatDate(call.startedAt)}
+                  </TableCell>
                 </TableRow>
               ))}
               {(!data || data.length === 0) && (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center text-gray-500 py-8">
-                    No calls yet
+                  <TableCell colSpan={7} className="py-12 text-center">
+                    <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                      No calls recorded yet
+                    </p>
+                    <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                      Place a test call from Call History or connect your forwarding number in the{" "}
+                      <Link
+                        to="/admin/guide"
+                        className="text-teal-600 hover:underline dark:text-teal-400"
+                      >
+                        Setup Guide
+                      </Link>
+                      .
+                    </p>
                   </TableCell>
                 </TableRow>
               )}
